@@ -1,0 +1,125 @@
+diff --git a/node_modules/@react-native-community/cli-server-api/LICENSE b/node_modules/@react-native-community/cli-server-api/LICENSE
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/index.d.ts b/node_modules/@react-native-community/cli-server-api/build/index.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/index.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/index.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/index.html b/node_modules/@react-native-community/cli-server-api/build/index.html
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/index.js b/node_modules/@react-native-community/cli-server-api/build/index.js
+old mode 100644
+new mode 100755
+index 1afc60d..7fe047b
+--- a/node_modules/@react-native-community/cli-server-api/build/index.js
++++ b/node_modules/@react-native-community/cli-server-api/build/index.js
+@@ -4,6 +4,7 @@ Object.defineProperty(exports, "__esModule", {
+   value: true
+ });
+ exports.createDevServerMiddleware = createDevServerMiddleware;
++exports.indexPageMiddleware = require('./indexPageMiddleware').default;
+ function _compression() {
+   const data = _interopRequireDefault(require("compression"));
+   _compression = function () {
+diff --git a/node_modules/@react-native-community/cli-server-api/build/index.js.map b/node_modules/@react-native-community/cli-server-api/build/index.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/indexPageMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/openStackFrameMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/openURLMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/securityHeadersMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/statusPageMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.d.ts b/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.js b/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.js.map b/node_modules/@react-native-community/cli-server-api/build/systraceProfileMiddleware.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.d.ts b/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.js b/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.js.map b/node_modules/@react-native-community/cli-server-api/build/websocket/createEventsSocketEndpoint.js.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.d.ts b/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.d.ts
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.d.ts.map b/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.d.ts.map
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.js b/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.js
+old mode 100644
+new mode 100755
+diff --git a/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.js.map b/node_modules/@react-native-community/cli-server-api/build/websocket/createMessageSocketEndpoint.js.map
+old mode 100644
+new mode 100755

@@ -1,0 +1,18 @@
+// Top-level build file for World Monitor Android
+buildscript {
+    ext {
+        buildToolsVersion = "34.0.0"
+        minSdkVersion     = 24         // Minimum 24 required for react-native-mmkv JSI
+        compileSdkVersion = 34
+        targetSdkVersion  = 34
+        ndkVersion        = "26.1.10909125"
+        kotlinVersion     = "1.9.24"
+    }
+}
+
+plugins {
+    id("com.android.application") version "8.5.2" apply false
+    id("com.android.library") version "8.5.2" apply false
+    id("com.facebook.react.rootproject")
+    id("org.jetbrains.kotlin.android") version "$kotlinVersion" apply false
+}

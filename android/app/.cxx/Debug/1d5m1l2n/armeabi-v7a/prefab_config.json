@@ -1,0 +1,10 @@
+{
+  "enabled": true,
+  "prefabPath": "/home/schrodingerspet/.gradle/caches/modules-2/files-2.1/com.google.prefab/cli/2.1.0/aa32fec809c44fa531f01dcfb739b5b3304d3050/cli-2.1.0-all.jar",
+  "packages": [
+    "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab",
+    "/home/schrodingerspet/.gradle/caches/8.8/transforms/58e129646255bfad60a0c7392ef6b40a/transformed/jetified-hermes-android-0.76.9-debug/prefab",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-reanimated/android/build/intermediates/prefab_package/debug/prefab",
+    "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab"
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "buildFiles": [
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-gesture-handler/android/build/generated/source/codegen/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-mmkv/MMKV/Core/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-mmkv/android/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-mmkv/android/build/generated/source/codegen/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-reanimated/android/build/generated/source/codegen/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-safe-area-context/android/src/main/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-screens/android/src/main/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-svg/android/src/main/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-vector-icons/android/build/generated/source/codegen/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native-webview/android/build/generated/source/codegen/jni/CMakeLists.txt",
+    "/mnt/D/Android/Orbisynth/node_modules/react-native/ReactAndroid/cmake-utils/default-app-setup/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/home/schrodingerspet/Android/Sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/mnt/D/Android/Orbisynth/android/app/.cxx/Debug/1d5m1l2n/x86",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/home/schrodingerspet/Android/Sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/mnt/D/Android/Orbisynth/android/app/.cxx/Debug/1d5m1l2n/x86",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "appmodules::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "appmodules",
+      "output": "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libappmodules.so",
+      "runtimeFiles": [
+        "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact-native-mmkv.so",
+        "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_safeareacontext.so",
+        "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_rnscreens.so",
+        "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_rnsvg.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab/modules/fbjni/libs/android.x86/libfbjni.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/jsi/libs/android.x86/libjsi.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/reactnative/libs/android.x86/libreactnative.so"
+      ]
+    },
+    "core::@1b9a7d546b295b7d0867": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "core",
+      "output": "/mnt/D/Android/Orbisynth/android/app/.cxx/Debug/1d5m1l2n/x86/RNMmkvSpec_cxxmodule_autolinked_build/core/libcore.a"
+    },
+    "react-native-mmkv::@4ae6a1e65d3e68ba0197": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react-native-mmkv",
+      "output": "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact-native-mmkv.so",
+      "runtimeFiles": [
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab/modules/fbjni/libs/android.x86/libfbjni.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/jsi/libs/android.x86/libjsi.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/reactnative/libs/android.x86/libreactnative.so"
+      ]
+    },
+    "react_codegen_RNCWebViewSpec::@eb48929f9f7453740a6c": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_RNCWebViewSpec"
+    },
+    "react_codegen_RNMmkvSpec::@7541eabbae598da31a69": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_RNMmkvSpec"
+    },
+    "react_codegen_RNVectorIconsSpec::@479809fae146501fd34d": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_RNVectorIconsSpec"
+    },
+    "react_codegen_rngesturehandler_codegen::@39f233abcd2c728bc6ec": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_rngesturehandler_codegen"
+    },
+    "react_codegen_rnreanimated::@8afabad14bfffa3f8b9a": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_rnreanimated"
+    },
+    "react_codegen_rnscreens::@25bcbd507e98d3a854ad": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_rnscreens",
+      "output": "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_rnscreens.so",
+      "runtimeFiles": [
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/reactnative/libs/android.x86/libreactnative.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/jsi/libs/android.x86/libjsi.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab/modules/fbjni/libs/android.x86/libfbjni.so"
+      ]
+    },
+    "react_codegen_rnsvg::@4f40eb209d0c0b4a3b65": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_rnsvg",
+      "output": "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_rnsvg.so",
+      "runtimeFiles": [
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/reactnative/libs/android.x86/libreactnative.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/jsi/libs/android.x86/libjsi.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab/modules/fbjni/libs/android.x86/libfbjni.so"
+      ]
+    },
+    "react_codegen_safeareacontext::@7984cd80db47aa7b952a": {
+      "toolchain": "toolchain",
+      "abi": "x86",
+      "artifactName": "react_codegen_safeareacontext",
+      "output": "/mnt/D/Android/Orbisynth/android/app/build/intermediates/cxx/Debug/1d5m1l2n/obj/x86/libreact_codegen_safeareacontext.so",
+      "runtimeFiles": [
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/3b85b951581c270cf1ffcc49fea022fd/transformed/jetified-fbjni-0.6.0/prefab/modules/fbjni/libs/android.x86/libfbjni.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/jsi/libs/android.x86/libjsi.so",
+        "/home/schrodingerspet/.gradle/caches/8.8/transforms/03db480834562bdbd2531ac02d91acaa/transformed/jetified-react-android-0.76.9-debug/prefab/modules/reactnative/libs/android.x86/libreactnative.so"
+      ]
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "/home/schrodingerspet/Android/Sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang.lld",
+      "cppCompilerExecutable": "/home/schrodingerspet/Android/Sdk/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/clang++.lld"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": [
+    "cpp"
+  ]
+}

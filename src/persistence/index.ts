@@ -1,0 +1,20 @@
+export {
+  storage,
+  cacheStorage,
+  secureStorage,
+  getString,
+  setString,
+  getObject,
+  setObject,
+  getBool,
+  setBool,
+  remove,
+  getCached,
+  setCached,
+  isCacheStale,
+  clearCache,
+  getSecret,
+  setSecret,
+  removeSecret,
+} from './storage';
+export type { CacheEntry } from './storage';
