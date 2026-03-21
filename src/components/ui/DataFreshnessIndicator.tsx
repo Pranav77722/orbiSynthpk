@@ -12,7 +12,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { COLORS, TYPOGRAPHY, SPACING, RADIUS } from '@/theme';
+import { COLORS, SPACING, RADIUS } from '@/theme';
 
 interface DataFreshnessIndicatorProps {
   lastFetchedAt?: string | null;  // ISO timestamp
@@ -32,9 +32,14 @@ export function DataFreshnessIndicator({
   const [mins, setMins] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!lastFetchedAt) return;
-    setMins(minutesAgo(lastFetchedAt));
-    const id = setInterval(() => setMins(minutesAgo(lastFetchedAt!)), 60_000);
+    if (!lastFetchedAt) {
+      setMins(null);
+      return;
+    }
+
+    const update = () => setMins(minutesAgo(lastFetchedAt));
+    update();
+    const id = setInterval(update, 60_000);
     return () => clearInterval(id);
   }, [lastFetchedAt]);
 
@@ -56,7 +61,9 @@ export function DataFreshnessIndicator({
     );
   }
 
-  if (mins === null) return null;
+  if (mins === null) {
+    return null;
+  }
 
   if (mins <= 2) {
     return (

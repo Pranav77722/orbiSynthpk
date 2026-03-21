@@ -3,15 +3,8 @@ plugins {
     id("com.facebook.react")
 }
 
-/**
- * World Monitor Android app build configuration.
- *
- * react-native-mmkv requires JSI: set IS_NEW_ARCHITECTURE_ENABLED=true in
- * gradle.properties OR ensure hermesEnabled=true for React Native 0.71+.
- */
-
 react {
-    /* Autolinking is used for all native modules. */
+    autolinkLibrariesWithApp()
 }
 
 android {
@@ -23,10 +16,11 @@ android {
 
     defaultConfig {
         applicationId "com.orbisynth"
-        minSdkVersion rootProject.ext.minSdkVersion   // Must be >= 24 for MMKV
+        minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        manifestPlaceholders = [googleMapsApiKey: "YOUR_GOOGLE_MAPS_API_KEY"]
     }
 
     signingConfigs {
@@ -45,13 +39,12 @@ android {
         release {
             minifyEnabled = enableProguardInReleaseBuilds.toBoolean()
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-            signingConfig signingConfigs.debug   // Replace with release keystore before publishing
+            signingConfig signingConfigs.debug
         }
     }
 }
 
 dependencies {
-    // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 
     if (hermesEnabled.toBoolean()) {
@@ -59,17 +52,5 @@ dependencies {
     } else {
         implementation jscFlavor
     }
-
-    // Autolinked native modules
-    implementation project(':react-native-gesture-handler')
-    implementation project(':react-native-maps')
-    implementation project(':react-native-mmkv')
-    implementation project(':react-native-reanimated')
-    implementation project(':react-native-safe-area-context')
-    implementation project(':react-native-screens')
-    implementation project(':react-native-svg')
-    implementation project(':react-native-vector-icons')
-    implementation project(':react-native-webview')
 }
-
 

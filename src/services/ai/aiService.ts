@@ -16,7 +16,8 @@
  */
 
 import axios from 'axios';
-import type { AiSummary } from '@/types';
+import type { AiSummary, AppVariant } from '@/types';
+import { getVariantConfig } from '@/config/variants';
 
 export type SummarizationProvider = 'ollama' | 'groq' | 'openrouter' | 'extractive';
 
@@ -24,13 +25,13 @@ export interface SummarizeOptions {
   headlines: string[];
   geoContext?: string;
   lang?: string;
-  variant?: string;
+  variant?: AppVariant;
 }
 
 // ── Groq provider ──────────────────────────────────────────────────────────
 
 async function tryGroq(options: SummarizeOptions, apiKey: string): Promise<AiSummary | null> {
-  if (!apiKey) return null;
+  if (!apiKey) {return null;}
   try {
     const prompt = buildPrompt(options);
     const resp = await axios.post(
@@ -47,7 +48,7 @@ async function tryGroq(options: SummarizeOptions, apiKey: string): Promise<AiSum
       },
     );
     const summary: string = resp.data?.choices?.[0]?.message?.content?.trim() ?? '';
-    if (!summary) return null;
+    if (!summary) {return null;}
     return {
       summary,
       provider: 'groq',
@@ -55,7 +56,8 @@ async function tryGroq(options: SummarizeOptions, apiKey: string): Promise<AiSum
       cached: false,
       generatedAt: new Date().toISOString(),
     };
-  } catch {
+  } catch (error) {
+    console.error('[aiService] tryGroq failed:', error);
     return null;
   }
 }
@@ -63,7 +65,7 @@ async function tryGroq(options: SummarizeOptions, apiKey: string): Promise<AiSum
 // ── OpenRouter provider ────────────────────────────────────────────────────
 
 async function tryOpenRouter(options: SummarizeOptions, apiKey: string): Promise<AiSummary | null> {
-  if (!apiKey) return null;
+  if (!apiKey) {return null;}
   try {
     const prompt = buildPrompt(options);
     const resp = await axios.post(
@@ -83,7 +85,7 @@ async function tryOpenRouter(options: SummarizeOptions, apiKey: string): Promise
       },
     );
     const summary: string = resp.data?.choices?.[0]?.message?.content?.trim() ?? '';
-    if (!summary) return null;
+    if (!summary) {return null;}
     return {
       summary,
       provider: 'openrouter',
@@ -91,7 +93,8 @@ async function tryOpenRouter(options: SummarizeOptions, apiKey: string): Promise
       cached: false,
       generatedAt: new Date().toISOString(),
     };
-  } catch {
+  } catch (error) {
+    console.error('[aiService] tryOpenRouter failed:', error);
     return null;
   }
 }
@@ -99,7 +102,7 @@ async function tryOpenRouter(options: SummarizeOptions, apiKey: string): Promise
 // ── Ollama provider ────────────────────────────────────────────────────────
 
 async function tryOllama(options: SummarizeOptions, baseUrl: string, model: string): Promise<AiSummary | null> {
-  if (!baseUrl) return null;
+  if (!baseUrl) {return null;}
   try {
     const prompt = buildPrompt(options);
     const resp = await axios.post(
@@ -113,7 +116,7 @@ async function tryOllama(options: SummarizeOptions, baseUrl: string, model: stri
       { timeout: 30_000 },
     );
     const summary: string = resp.data?.response?.trim() ?? '';
-    if (!summary) return null;
+    if (!summary) {return null;}
     return {
       summary,
       provider: 'ollama',
@@ -121,7 +124,8 @@ async function tryOllama(options: SummarizeOptions, baseUrl: string, model: stri
       cached: false,
       generatedAt: new Date().toISOString(),
     };
-  } catch {
+  } catch (error) {
+    console.error('[aiService] tryOllama failed:', error);
     return null;
   }
 }
@@ -161,10 +165,20 @@ function extractiveFallback(options: SummarizeOptions): AiSummary {
 // ── Prompt builder ─────────────────────────────────────────────────────────
 
 function buildPrompt(options: SummarizeOptions): string {
-  const { headlines, geoContext, lang = 'en' } = options;
+  const { headlines, geoContext, lang = 'en', variant = 'full' } = options;
+  const variantConfig = getVariantConfig(variant);
   const top = headlines.slice(0, 10).map((h, i) => `${i + 1}. ${h}`).join('\n');
   const geo = geoContext ? ` Focus on: ${geoContext}.` : '';
-  return `Provide a concise 2-3 sentence intelligence brief summarizing the key themes from these headlines.${geo} Be factual and analytical.\n\nHeadlines:\n${top}\n\nBrief:`;
+  return `${variantConfig.aiSystemPrompt}
+
+${variantConfig.aiPromptFocus}
+
+Provide a concise 2-3 sentence intelligence brief summarizing the key themes from these headlines.${geo} Output language: ${lang}. Be factual and analytical.
+
+Headlines:
+${top}
+
+Brief:`;
 }
 
 // ── Main summarization orchestrator ───────────────────────────────────────
@@ -190,19 +204,19 @@ export async function generateSummary(
   // Try Ollama first (local, private)
   if (config.ollamaApiUrl) {
     const result = await tryOllama(options, config.ollamaApiUrl, config.ollamaModel);
-    if (result) return result;
+    if (result) {return result;}
   }
 
   // Try Groq
   if (config.groqApiKey) {
     const result = await tryGroq(options, config.groqApiKey);
-    if (result) return result;
+    if (result) {return result;}
   }
 
   // Try OpenRouter
   if (config.openrouterApiKey) {
     const result = await tryOpenRouter(options, config.openrouterApiKey);
-    if (result) return result;
+    if (result) {return result;}
   }
 
   // Extractive fallback (always works, no API key needed)

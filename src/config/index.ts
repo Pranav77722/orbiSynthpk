@@ -10,7 +10,7 @@ export const APP_VERSION = '1.0.0';
 
 // Default API base — points to the live worldmonitor.app Vercel deployment.
 // Users can override this in Settings to point at a self-hosted instance.
-export const DEFAULT_API_BASE_URL = 'https://worldmonitor.app';
+export const DEFAULT_API_BASE_URL = 'https://www.worldmonitor.app';
 
 // Variant determines which panel set and map layers are active.
 // Default is 'full' (geopolitical). Users can switch in Settings.
@@ -37,7 +37,7 @@ export const STALE_THRESHOLDS = {
 
 // MMKV storage keys (replaces localStorage STORAGE_KEYS).
 export const STORAGE_KEYS = {
-  variant: 'wm-variant',
+  variant: 'orbisynth-variant',
   apiBaseUrl: 'wm-api-base-url',
   apiKey: 'wm-api-key',
   mapLayers: 'wm-map-layers',
@@ -52,6 +52,7 @@ export const STORAGE_KEYS = {
   disabledSources: 'wm-disabled-sources',
   onboardingDone: 'wm-onboarding-done',
   lastVariant: 'wm-last-variant',
+  panelOrderPrefix: 'panel-order-',
 } as const;
 
 export type StorageKey = typeof STORAGE_KEYS[keyof typeof STORAGE_KEYS];

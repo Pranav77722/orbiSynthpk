@@ -17,9 +17,9 @@
  * (Ollama → Groq → OpenRouter → extractive fallback).
  */
 
-import React, { useState, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import {
-  View, ScrollView, StyleSheet, Text, TouchableOpacity,
+  View, ScrollView, StyleSheet, Text,
   ActivityIndicator, StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,12 +27,17 @@ import { useRoute, useNavigation } from '@react-navigation/native';
 import type { RouteProp, NavigationProp } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 
-import { COLORS, SPACING, TYPOGRAPHY, RADIUS } from '@/theme';
+import {
+  COLORS, SPACING, TYPOGRAPHY,
+  colors, spacing, typography,
+} from '@/theme';
 import { Card } from '@/components/ui/Card';
 import { NewsCard } from '@/components/cards/NewsCard';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { useCountryIntelligence } from '@/hooks/useCountry';
 import { generateSummary } from '@/services/ai/aiService';
 import { useSettingsStore } from '@/store/settingsStore';
+import { SignalChip as SignalPill } from '@/components/ui/SignalChip';
 
 import type { NewsItem } from '@/types';
 
@@ -43,55 +48,20 @@ type Nav   = NavigationProp<{ NewsDetail: { link: string; title: string } }>;
 // ── Instability level color ─────────────────────────────────────────────────
 
 function scoreColor(score?: number): string {
-  if (score == null) return COLORS.textDim;
-  if (score >= 70) return COLORS.threatCritical;
-  if (score >= 50) return COLORS.threatHigh;
-  if (score >= 30) return COLORS.threatMedium;
+  if (score == null) { return COLORS.textDim; }
+  if (score >= 70) { return COLORS.threatCritical; }
+  if (score >= 50) { return COLORS.threatHigh; }
+  if (score >= 30) { return COLORS.threatMedium; }
   return COLORS.threatLow;
 }
 
 function scoreLabel(score?: number): string {
-  if (score == null) return 'Unknown';
-  if (score >= 70) return 'Critical';
-  if (score >= 50) return 'High';
-  if (score >= 30) return 'Elevated';
+  if (score == null) { return 'Unknown'; }
+  if (score >= 70) { return 'Critical'; }
+  if (score >= 50) { return 'High'; }
+  if (score >= 30) { return 'Elevated'; }
   return 'Low';
 }
-
-// ── Signal chips ────────────────────────────────────────────────────────────
-
-function SignalChip({ label, value, color }: { label: string; value: number; color: string }) {
-  if (!value) return null;
-  return (
-    <View style={[chipStyles.chip, { borderColor: color }]}>
-      <Text style={[chipStyles.value, { color }]}>{value}</Text>
-      <Text style={chipStyles.label}>{label}</Text>
-    </View>
-  );
-}
-
-const chipStyles = StyleSheet.create({
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 4,
-    borderRadius: RADIUS.full,
-    borderWidth: 1,
-    gap: 4,
-    backgroundColor: COLORS.bgTertiary,
-    marginRight: SPACING.xs,
-    marginBottom: SPACING.xs,
-  },
-  value: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.bold,
-  },
-  label: {
-    fontSize: TYPOGRAPHY.xs,
-    color: COLORS.textDim,
-  },
-});
 
 // ── AI brief section ────────────────────────────────────────────────────────
 
@@ -99,7 +69,7 @@ function AiBriefSection({ countryName, headlines }: { countryName: string; headl
   const secrets = useSettingsStore((s) => s.secrets);
   const enabled = useSettingsStore((s) => s.enableAiSummaries);
 
-  const { data: brief, isLoading, refetch } = useQuery({
+  const { data: brief, isLoading } = useQuery({
     queryKey: ['ai-brief', countryName],
     queryFn: () => generateSummary(
       {
@@ -136,7 +106,9 @@ function AiBriefSection({ countryName, headlines }: { countryName: string; headl
     );
   }
 
-  if (!brief) return null;
+  if (!brief) {
+    return null;
+  }
 
   return (
     <View style={briefStyles.container}>
@@ -202,6 +174,17 @@ export default function CountryDetailScreen() {
   const { countryCode } = route.params;
 
   const { data, isLoading, isError } = useCountryIntelligence(countryCode);
+  const score = data?.instabilityScore ?? 0;
+  const signalEntries = data?.signals
+    ? [
+        { type: 'protests' as const, count: data.signals.protests ?? 0 },
+        { type: 'mil. air' as const, count: data.signals.militaryAir ?? 0 },
+        { type: 'mil. sea' as const, count: data.signals.militarySea ?? 0 },
+        { type: 'outages' as const, count: data.signals.outages ?? 0 },
+        { type: 'conflicts' as const, count: data.signals.conflictEvents ?? 0 },
+        { type: 'displaced' as const, count: data.signals.displaced ?? 0 },
+      ].filter((entry) => entry.count > 0)
+    : [];
 
   const onPressNews = useCallback((item: NewsItem) => {
     nav.navigate('NewsDetail', { link: item.link, title: item.title });
@@ -225,34 +208,32 @@ export default function CountryDetailScreen() {
           showsVerticalScrollIndicator={false}
         >
           {/* Country header */}
-          <View style={styles.header}>
-            <Text style={styles.countryName}>{data.name}</Text>
-            <View style={styles.scoreRow}>
-              <Text style={[styles.score, { color: scoreColor(data.instabilityScore) }]}>
-                {data.instabilityScore?.toFixed(0) ?? '—'}
-              </Text>
-              <Text style={[styles.scoreLabel, { color: scoreColor(data.instabilityScore) }]}>
-                {scoreLabel(data.instabilityScore)} Instability
-              </Text>
-              {data.instabilityTrend && (
-                <Text style={[styles.trend, { color: scoreColor(data.instabilityScore) }]}>
-                  {data.instabilityTrend === 'rising' ? '↑' : data.instabilityTrend === 'falling' ? '↓' : '→'}
+          <GlassCard style={styles.headerCard} severity={score >= 70 ? 'critical' : score >= 50 ? 'high' : score >= 30 ? 'medium' : 'low'}>
+            <View style={styles.header}>
+              <Text style={styles.countryName}>{data.name}</Text>
+              <View style={styles.scoreRow}>
+                <Text style={[styles.score, { color: scoreColor(data.instabilityScore) }]}>
+                  {data.instabilityScore?.toFixed(0) ?? '—'}
                 </Text>
-              )}
+                <Text style={[styles.scoreLabel, { color: scoreColor(data.instabilityScore) }]}>
+                  {scoreLabel(data.instabilityScore)} Instability
+                </Text>
+                {data.instabilityTrend && (
+                  <Text style={[styles.trend, { color: scoreColor(data.instabilityScore) }]}>
+                    {data.instabilityTrend === 'rising' ? '↑' : data.instabilityTrend === 'falling' ? '↓' : '→'}
+                  </Text>
+                )}
+              </View>
             </View>
-          </View>
+          </GlassCard>
 
           {/* Active signals */}
-          {data.signals && Object.keys(data.signals).length > 0 && (
+          {signalEntries.length > 0 && (
             <Card title="Active Signals" style={styles.cardNoHPad}>
               <View style={styles.signalsRow}>
-                <SignalChip label="protests" value={data.signals.protests ?? 0} color={COLORS.accentOrange} />
-                <SignalChip label="mil. air" value={data.signals.militaryAir ?? 0} color={COLORS.accentBlue} />
-                <SignalChip label="mil. sea" value={data.signals.militarySea ?? 0} color={COLORS.accentBlue} />
-                <SignalChip label="outages" value={data.signals.outages ?? 0} color={COLORS.accentYellow} />
-                <SignalChip label="quakes" value={data.signals.earthquakes ?? 0} color={COLORS.threatMedium} />
-                <SignalChip label="conflicts" value={data.signals.conflictEvents ?? 0} color={COLORS.threatCritical} />
-                <SignalChip label="displaced" value={data.signals.displaced ?? 0} color={COLORS.accentPrimary} />
+                {signalEntries.map((entry) => (
+                  <SignalPill key={entry.type} type={entry.type} count={entry.count} />
+                ))}
               </View>
             </Card>
           )}
@@ -281,7 +262,7 @@ export default function CountryDetailScreen() {
                   <View style={styles.indicatorRight}>
                     <Text style={styles.indicatorValue}>{ind.value}</Text>
                     {ind.change != null && (
-                      <Text style={[styles.indicatorChange, { color: ind.change >= 0 ? COLORS.accentGreen : COLORS.accentPrimary }]}>
+                      <Text style={[styles.indicatorChange, { color: ind.change >= 0 ? colors.low : colors.critical }]}>
                         {ind.change >= 0 ? '+' : ''}{ind.change.toFixed(1)}%
                       </Text>
                     )}
@@ -299,20 +280,20 @@ export default function CountryDetailScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.bgPrimary,
+    backgroundColor: colors.void,
   },
-  header: {
-    paddingHorizontal: SPACING.base,
-    paddingVertical: SPACING.base,
-    backgroundColor: COLORS.bgSecondary,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+  headerCard: {
+    marginHorizontal: SPACING.base,
+    marginTop: SPACING.sm,
     marginBottom: SPACING.sm,
   },
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
   countryName: {
-    fontSize: TYPOGRAPHY['2xl'],
-    fontWeight: TYPOGRAPHY.bold,
-    color: COLORS.textPrimary,
+    ...typography.displayL,
+    color: colors.textPrimary,
   },
   scoreRow: {
     flexDirection: 'row',
@@ -321,16 +302,13 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   score: {
-    fontSize: TYPOGRAPHY.xl,
-    fontWeight: TYPOGRAPHY.extrabold,
+    ...typography.dataXL,
   },
   scoreLabel: {
-    fontSize: TYPOGRAPHY.sm,
-    fontWeight: TYPOGRAPHY.medium,
+    ...typography.labelM,
   },
   trend: {
-    fontSize: TYPOGRAPHY.xl,
-    fontWeight: TYPOGRAPHY.bold,
+    ...typography.dataS,
   },
   cardNoHPad: {},
   signalsRow: {
@@ -345,13 +323,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   errorText: {
-    color: COLORS.error,
-    fontSize: TYPOGRAPHY.sm,
+    color: colors.critical,
+    ...typography.bodyM,
   },
   emptyText: {
     padding: SPACING.base,
-    color: COLORS.textDim,
-    fontSize: TYPOGRAPHY.sm,
+    color: colors.textMuted,
+    ...typography.bodyS,
     fontStyle: 'italic',
   },
   indicatorRow: {
@@ -365,8 +343,8 @@ const styles = StyleSheet.create({
   },
   indicatorLabel: {
     flex: 1,
-    fontSize: TYPOGRAPHY.sm,
-    color: COLORS.textSecondary,
+    ...typography.bodyS,
+    color: colors.textSecondary,
   },
   indicatorRight: {
     flexDirection: 'row',
@@ -374,12 +352,10 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   indicatorValue: {
-    fontSize: TYPOGRAPHY.sm,
-    fontWeight: TYPOGRAPHY.medium,
-    color: COLORS.textPrimary,
+    ...typography.dataS,
+    color: colors.textPrimary,
   },
   indicatorChange: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.medium,
+    ...typography.labelS,
   },
 });

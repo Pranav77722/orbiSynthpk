@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Orbisynth</string>
+    <string name="map_box_access_token"></string>
 </resources>

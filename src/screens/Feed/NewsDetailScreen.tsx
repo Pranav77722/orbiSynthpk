@@ -26,7 +26,18 @@ export default function NewsDetailScreen() {
   const nav    = useNavigation<NativeStackNavigationProp<FeedStackParamList>>();
   const insets = useSafeAreaInsets();
 
-  const { link, title } = route.params;
+  const { link } = route.params;
+  const sourceUri = typeof link === 'string' && /^https?:\/\//i.test(link) ? link : null;
+  const domainText = React.useMemo(() => {
+    if (!sourceUri) {
+      return 'Invalid article URL';
+    }
+    try {
+      return new URL(sourceUri).hostname.replace('www.', '');
+    } catch {
+      return sourceUri;
+    }
+  }, [sourceUri]);
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -35,19 +46,25 @@ export default function NewsDetailScreen() {
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.domain} numberOfLines={1}>
-          {new URL(link).hostname.replace('www.', '')}
+          {domainText}
         </Text>
       </View>
-      <WebView
-        source={{ uri: link }}
-        style={styles.webview}
-        startInLoadingState
-        renderLoading={() => (
-          <View style={styles.loading}>
-            <ActivityIndicator color={COLORS.textSecondary} />
-          </View>
-        )}
-      />
+      {sourceUri ? (
+        <WebView
+          source={{ uri: sourceUri }}
+          style={styles.webview}
+          startInLoadingState
+          renderLoading={() => (
+            <View style={styles.loading}>
+              <ActivityIndicator color={COLORS.textSecondary} />
+            </View>
+          )}
+        />
+      ) : (
+        <View style={styles.loading}>
+          <Text style={styles.invalidText}>Cannot open this article link.</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -90,5 +107,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: COLORS.bgPrimary,
+  },
+  invalidText: {
+    color: COLORS.textDim,
+    fontSize: TYPOGRAPHY.sm,
   },
 });

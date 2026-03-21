@@ -50,9 +50,10 @@ interface NewsState {
   toggleSource: (sourceName: string) => void;
   setCachedItems: (items: NewsItem[]) => void;
   setLastRefreshed: (iso: string) => void;
+  resetForVariantChange: () => void;
 }
 
-export const useNewsStore = create<NewsState>()((set, get) => ({
+export const useNewsStore = create<NewsState>()((set, _get) => ({
   filter: {
     category: 'all',
     showAlertsOnly: false,
@@ -89,4 +90,13 @@ export const useNewsStore = create<NewsState>()((set, get) => ({
   setCachedItems: (items) => set({ cachedItems: items }),
 
   setLastRefreshed: (iso) => set({ lastRefreshed: iso }),
+
+  resetForVariantChange: () =>
+    set({
+      breakingNews: null,
+      selectedItem: null,
+      velocityMetrics: null,
+      cachedItems: [],
+      lastRefreshed: null,
+    }),
 }));

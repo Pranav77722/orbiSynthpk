@@ -8,8 +8,8 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { STORAGE_KEYS, DEFAULT_API_BASE_URL, DEFAULT_VARIANT } from '@/config';
 import { getObject, setObject, getString, setString, getSecret, setSecret, getBool, setBool } from '@/persistence';
-import type { AppVariant, MapLayers } from '@/types';
-import { getDefaultMapLayers } from '@/config/variants';
+import { getDefaultMapLayers, getVariantConfig, isVariantKey } from '@/config/variants';
+import type { AppVariant, MapLayers, VariantConfig } from '@/types';
 
 export interface ApiSecrets {
   groqApiKey: string;
@@ -23,6 +23,7 @@ export interface ApiSecrets {
 export interface AppSettingsState {
   // Core
   variant: AppVariant;
+  variantConfig: VariantConfig;
   apiBaseUrl: string;
   language: string;
   theme: 'dark' | 'light';
@@ -71,12 +72,17 @@ function loadSecrets(): ApiSecrets {
   };
 }
 
-const storedVariant = (getString(STORAGE_KEYS.variant) || DEFAULT_VARIANT) as AppVariant;
+const rawStoredVariant = getString(STORAGE_KEYS.variant);
+const storedVariant: AppVariant = isVariantKey(rawStoredVariant) ? rawStoredVariant : DEFAULT_VARIANT;
+if (!isVariantKey(rawStoredVariant) && rawStoredVariant) {
+  setString(STORAGE_KEYS.variant, storedVariant);
+}
 const storedLayers  = getObject<MapLayers>(STORAGE_KEYS.mapLayers, getDefaultMapLayers(storedVariant));
 
 export const useSettingsStore = create<AppSettingsState>()(
   subscribeWithSelector((set, get) => ({
     variant:    storedVariant,
+    variantConfig: getVariantConfig(storedVariant),
     apiBaseUrl: getString(STORAGE_KEYS.apiBaseUrl) || DEFAULT_API_BASE_URL,
     language:   getString(STORAGE_KEYS.language) || 'en',
     theme:      (getString(STORAGE_KEYS.theme) || 'dark') as 'dark' | 'light',
@@ -95,7 +101,7 @@ export const useSettingsStore = create<AppSettingsState>()(
       // Reset map layers to new variant defaults
       const newLayers = getDefaultMapLayers(v);
       setObject(STORAGE_KEYS.mapLayers, newLayers);
-      set({ variant: v, mapLayers: newLayers });
+      set({ variant: v, variantConfig: getVariantConfig(v), mapLayers: newLayers });
     },
 
     setApiBaseUrl: (url) => {

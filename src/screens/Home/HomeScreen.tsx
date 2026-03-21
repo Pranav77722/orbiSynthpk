@@ -30,22 +30,24 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { COLORS, SPACING, TYPOGRAPHY } from '@/theme';
+import { COLORS, SPACING, colors, spacing, typography, radius } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { BreakingNewsBanner } from '@/components/ui/BreakingNewsBanner';
 import { Card } from '@/components/ui/Card';
+import { GlassCard } from '@/components/ui/GlassCard';
 import { NewsCard } from '@/components/cards/NewsCard';
 import { MarketRow } from '@/components/cards/MarketRow';
 import { CountryRiskRow } from '@/components/cards/CountryRiskRow';
 import { SearchModal } from '@/components/ui/SearchModal';
 import { DataFreshnessIndicator } from '@/components/ui/DataFreshnessIndicator';
+import { VariantSwitcher } from '@/components/shared/VariantSwitcher';
+import { ApiKeyBanner } from '@/components/ui/ApiKeyBanner';
 
 import { useNewsDigest, useBreakingNews } from '@/hooks/useNews';
 import { useStrategicRisks } from '@/hooks/useCountry';
 import { useEquities, useCrypto } from '@/hooks/useMarket';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useNewsStore } from '@/store/newsStore';
-import { queryClient } from '@/app/AppProviders';
 
 import type { HomeStackParamList } from '@/navigation/RootNavigator';
 import type { NewsItem } from '@/types';
@@ -71,10 +73,12 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const topBreaking = breakingItems[0] ?? null;
+  const criticalCount = (newsData?.items ?? []).filter((item) => item.isAlert || item.threat?.level === 'critical').length;
   const latestNews  = (newsData?.items ?? []).slice(0, 8);
   const topRisks    = (riskData ?? []).sort((a, b) => b.overallRisk - a.overallRisk).slice(0, 7);
   const topEquities = (equities ?? []).slice(0, 5);
   const topCrypto   = (crypto ?? []).slice(0, 4);
+  const topRiskScore = topRisks[0]?.overallRisk ?? 0;
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -88,6 +92,13 @@ export default function HomeScreen() {
 
   const onPressCountry = useCallback((code: string) => {
     navigation.navigate('CountryDetail', { countryCode: code });
+  }, [navigation]);
+
+  const navigateToTab = useCallback((tab: 'Map' | 'Feed' | 'Countries' | 'Intelligence') => {
+    const parent = navigation.getParent();
+    if (parent) {
+      parent.navigate(tab as never);
+    }
   }, [navigation]);
 
   return (
@@ -104,7 +115,6 @@ export default function HomeScreen() {
       )}
 
       <ScreenHeader
-        showLiveIndicator
         onSearchPress={() => setSearchVisible(true)}
         right={
           <DataFreshnessIndicator
@@ -132,20 +142,46 @@ export default function HomeScreen() {
         }
         showsVerticalScrollIndicator={false}
       >
+        <ApiKeyBanner />
+
+        <View style={styles.variantWrap}>
+          <VariantSwitcher value={variant} />
+        </View>
+
+        <View style={styles.signalRow}>
+          <GlassCard style={styles.signalCard}>
+            <Text style={styles.signalLabel}>alerts</Text>
+            <Text style={[styles.signalValue, { color: colors.critical }]}>{criticalCount}</Text>
+          </GlassCard>
+          <GlassCard style={styles.signalCard}>
+            <Text style={styles.signalLabel}>risk peak</Text>
+            <Text style={[styles.signalValue, { color: colors.high }]}>{Math.round(topRiskScore)}</Text>
+          </GlassCard>
+          <GlassCard style={styles.signalCard}>
+            <Text style={styles.signalLabel}>markets</Text>
+            <Text style={[styles.signalValue, { color: colors.low }]}>{topEquities.length + topCrypto.length}</Text>
+          </GlassCard>
+        </View>
+
         {/* ── Live News ─────────────────────────────────────── */}
         <Card
           title="Live News"
+          subtitle="Curated global signal stream"
           badge={newsData ? `${newsData.items.length}` : undefined}
           badgeColor={COLORS.accentGreen}
           loading={newsLoading && !newsData}
           error={newsError ? 'Failed to load news' : null}
           style={styles.cardNoHPad}
+          severity={criticalCount > 0 ? 'high' : null}
         >
           {latestNews.map((item) => (
             <NewsCard key={item.link} item={item} onPress={onPressNews} />
           ))}
           {latestNews.length > 0 && (
-            <SeeMoreButton label={`See all ${newsData?.items.length ?? ''} stories`} onPress={() => {}} />
+            <SeeMoreButton
+              label={`See all ${newsData?.items.length ?? ''} stories`}
+              onPress={() => navigateToTab('Feed')}
+            />
           )}
         </Card>
 
@@ -153,9 +189,11 @@ export default function HomeScreen() {
         {(variant === 'full' || variant === 'tech') && (
           <Card
             title="Strategic Risk"
+            subtitle="Top countries by instability index"
             loading={riskLoading && !riskData}
             style={styles.cardNoHPad}
             accentColor={COLORS.accentPrimary}
+            severity={topRiskScore >= 70 ? 'critical' : topRiskScore >= 50 ? 'high' : topRiskScore >= 30 ? 'medium' : 'low'}
           >
             {topRisks.map((risk) => (
               <CountryRiskRow
@@ -174,7 +212,8 @@ export default function HomeScreen() {
         {(variant === 'full' || variant === 'finance') && (
           <Card
             title="Markets"
-            loading={equitiesLoading && !equities}
+            subtitle="Equities + crypto momentum"
+            loading={(equitiesLoading && !equities) || (cryptoLoading && !crypto)}
             style={styles.cardNoHPad}
             accentColor={COLORS.accentGreen}
           >
@@ -189,9 +228,9 @@ export default function HomeScreen() {
 
         {/* ── Quick navigation CTAs ────────────────────────────── */}
         <View style={styles.ctaRow}>
-          <CtaButton label="🗺 Map" color={COLORS.accentBlue} onPress={() => {}} />
-          <CtaButton label="🌍 Countries" color={COLORS.accentPrimary} onPress={() => {}} />
-          <CtaButton label="🔍 Intel" color={COLORS.accentOrange} onPress={() => {}} />
+          <CtaButton label="Map" icon="🗺" color={COLORS.accentBlue} onPress={() => navigateToTab('Map')} />
+          <CtaButton label="Countries" icon="🏳️" color={COLORS.accentPrimary} onPress={() => navigateToTab('Countries')} />
+          <CtaButton label="Intel" icon="📡" color={COLORS.accentOrange} onPress={() => navigateToTab('Intelligence')} />
         </View>
       </ScrollView>
     </View>
@@ -208,9 +247,20 @@ function SeeMoreButton({ label, onPress }: { label: string; onPress: () => void 
   );
 }
 
-function CtaButton({ label, color, onPress }: { label: string; color: string; onPress: () => void }) {
+function CtaButton({
+  label,
+  icon,
+  color,
+  onPress,
+}: {
+  label: string;
+  icon: string;
+  color: string;
+  onPress: () => void;
+}) {
   return (
-    <TouchableOpacity style={[styles.ctaBtn, { borderColor: color }]} onPress={onPress} activeOpacity={0.8}>
+    <TouchableOpacity style={[styles.ctaBtn, { borderColor: `${color}66` }]} onPress={onPress} activeOpacity={0.85}>
+      <Text style={styles.ctaIcon}>{icon}</Text>
       <Text style={[styles.ctaText, { color }]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -229,6 +279,30 @@ const styles = StyleSheet.create({
   content: {
     paddingTop: SPACING.md,
   },
+  variantWrap: {
+    marginBottom: SPACING.xs,
+  },
+  signalRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: SPACING.base,
+    marginBottom: SPACING.md,
+  },
+  signalCard: {
+    flex: 1,
+    minHeight: 64,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  signalLabel: {
+    ...typography.labelS,
+    color: colors.textMuted,
+  },
+  signalValue: {
+    ...typography.dataL,
+    marginTop: 4,
+  },
   cardNoHPad: {
     // The card itself has horizontal margin; items inside expand to full card width
   },
@@ -236,27 +310,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: SPACING.sm,
     paddingHorizontal: SPACING.base,
+    marginTop: SPACING.xs,
     marginBottom: SPACING.base,
   },
   ctaBtn: {
     flex: 1,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: SPACING.md,
+    borderRadius: radius.md,
+    paddingVertical: SPACING.sm,
+    gap: 4,
     alignItems: 'center',
-    backgroundColor: COLORS.bgCard,
+    backgroundColor: colors.obsidian,
+  },
+  ctaIcon: {
+    fontSize: 18,
   },
   ctaText: {
-    fontSize: TYPOGRAPHY.sm,
-    fontWeight: TYPOGRAPHY.semibold,
+    ...typography.labelM,
   },
   seeMoreBtn: {
     paddingHorizontal: SPACING.base,
     paddingVertical: SPACING.md,
     alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: colors.ash,
   },
   seeMoreText: {
-    fontSize: TYPOGRAPHY.sm,
-    color: COLORS.textDim,
+    ...typography.labelM,
+    color: colors.textSecondary,
   },
 });

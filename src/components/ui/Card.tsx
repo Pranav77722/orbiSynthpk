@@ -4,14 +4,24 @@
  */
 
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, type ViewStyle } from 'react-native';
-import { COLORS, TYPOGRAPHY, SPACING, RADIUS, SHADOWS } from '@/theme';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ActivityIndicator,
+  type ViewStyle,
+} from 'react-native';
+import { COLORS, TYPOGRAPHY, SPACING } from '@/theme';
+import { GlassCard, type CardSeverity } from './GlassCard';
+import { SectionHeader } from './SectionHeader';
 
 interface CardProps {
   title?: string;
   subtitle?: string;
   children: React.ReactNode;
   onPress?: () => void;
+  onHeaderPress?: () => void;
   loading?: boolean;
   error?: string | null;
   badge?: string;
@@ -19,6 +29,7 @@ interface CardProps {
   style?: ViewStyle;
   headerRight?: React.ReactNode;
   accentColor?: string;
+  severity?: CardSeverity;
 }
 
 export function Card({
@@ -26,36 +37,33 @@ export function Card({
   subtitle,
   children,
   onPress,
+  onHeaderPress,
   loading,
   error,
   badge,
-  badgeColor = COLORS.accentPrimary,
+  badgeColor: _badgeColor = COLORS.accentPrimary,
   style,
   headerRight,
   accentColor,
+  severity,
 }: CardProps) {
-  const Wrapper = onPress ? TouchableOpacity : View;
-  const wrapperProps = onPress ? { onPress, activeOpacity: 0.85 } : {};
-
   return (
-    // @ts-ignore — onPress conditionally applied
-    <Wrapper style={[styles.card, style]} {...wrapperProps}>
-      {accentColor && <View style={[styles.accentLine, { backgroundColor: accentColor }]} />}
+    <GlassCard
+      severity={severity}
+      style={[styles.card, style]}
+      onPress={onPress}
+      active={Boolean(onPress)}
+    >
       {(title || badge || headerRight) && (
-        <View style={styles.header}>
-          <View style={styles.headerLeft}>
-            {title && <Text style={styles.title} numberOfLines={1}>{title}</Text>}
-            {subtitle && <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>}
-          </View>
-          <View style={styles.headerRight}>
-            {badge && (
-              <View style={[styles.badge, { backgroundColor: badgeColor }]}>
-                <Text style={styles.badgeText}>{badge}</Text>
-              </View>
-            )}
-            {headerRight}
-          </View>
-        </View>
+        <TouchableOpacity onPress={onHeaderPress} activeOpacity={onHeaderPress ? 0.8 : 1} disabled={!onHeaderPress}>
+          <SectionHeader
+            title={title ?? ''}
+            accentColor={accentColor}
+            count={badge ? Number(badge) || undefined : undefined}
+            right={headerRight}
+          />
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+        </TouchableOpacity>
       )}
       {loading ? (
         <View style={styles.centerContent}>
@@ -68,62 +76,21 @@ export function Card({
       ) : (
         children
       )}
-    </Wrapper>
+    </GlassCard>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.bgCard,
-    borderRadius: RADIUS.lg,
     marginHorizontal: SPACING.base,
     marginBottom: SPACING.md,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    ...SHADOWS.sm,
-  },
-  accentLine: {
-    height: 3,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.base,
-    paddingTop: SPACING.md,
-    paddingBottom: SPACING.sm,
-  },
-  headerLeft: {
-    flex: 1,
-    marginRight: SPACING.sm,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  title: {
-    fontSize: TYPOGRAPHY.sm,
-    fontWeight: TYPOGRAPHY.semibold,
-    color: COLORS.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
   },
   subtitle: {
     fontSize: TYPOGRAPHY.xs,
     color: COLORS.textDim,
-    marginTop: 2,
-  },
-  badge: {
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-    borderRadius: RADIUS.full,
-  },
-  badgeText: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.bold,
-    color: '#fff',
+    paddingHorizontal: SPACING.base,
+    marginTop: -SPACING.xs,
+    marginBottom: SPACING.sm,
   },
   centerContent: {
     padding: SPACING.lg,

@@ -9,36 +9,45 @@
  * 4. Intelligence gaps / signal anomalies
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, ScrollView, StyleSheet, Text, TouchableOpacity,
-  ActivityIndicator, StatusBar, FlatList,
+  View, StyleSheet, Text, TouchableOpacity,
+  ActivityIndicator, StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
 
-import { COLORS, SPACING, TYPOGRAPHY, RADIUS } from '@/theme';
+import { COLORS, SPACING, TYPOGRAPHY, RADIUS, colors, spacing, typography } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Card } from '@/components/ui/Card';
 import { CountryRiskRow } from '@/components/cards/CountryRiskRow';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { ApiKeyBanner } from '@/components/ui/ApiKeyBanner';
 import { useStrategicRisks } from '@/hooks/useCountry';
 import { useNewsDigest } from '@/hooks/useNews';
 import { useHotspots } from '@/hooks/useMapLayers';
 import { generateSummary } from '@/services/ai/aiService';
 import { useSettingsStore } from '@/store/settingsStore';
+import { useIntelligenceStore } from '@/store/intelligenceStore';
+import { runAnalysis } from '@/services/analysisCore';
+import { STORAGE_KEYS } from '@/config';
+import { getPanelsForVariant, getVariantConfig } from '@/config/variants';
+import { getObject, setObject } from '@/persistence';
 
 import type { IntelligenceStackParamList } from '@/navigation/RootNavigator';
-import type { Hotspot } from '@/types';
+import type { AppVariant, Hotspot, PanelKey } from '@/types';
 
 type IntelNavProp = NativeStackNavigationProp<IntelligenceStackParamList>;
 
 // ── World brief (AI summary of top headlines) ──────────────────────────────
 
-function WorldBriefSection() {
+function WorldBriefPanelContent() {
   const secrets = useSettingsStore((s) => s.secrets);
   const enabled = useSettingsStore((s) => s.enableAiSummaries);
+  const variant = useSettingsStore((s) => s.variant);
   const { data: newsData } = useNewsDigest();
 
   const topHeadlines = (newsData?.items ?? [])
@@ -47,10 +56,10 @@ function WorldBriefSection() {
     .map((i) => i.title);
 
   const { data: brief, isLoading, isRefetching, refetch } = useQuery({
-    queryKey: ['world-brief', topHeadlines.slice(0, 5).join('|')],
+    queryKey: ['world-brief', variant, topHeadlines.slice(0, 5).join('|')],
     queryFn: () =>
       generateSummary(
-        { headlines: topHeadlines, geoContext: 'Global' },
+        { headlines: topHeadlines, geoContext: 'Global', variant, lang: 'en' },
         {
           groqApiKey:         secrets.groqApiKey,
           openrouterApiKey:   secrets.openrouterApiKey,
@@ -63,15 +72,15 @@ function WorldBriefSection() {
   });
 
   return (
-    <Card
-      title="World Brief"
-      accentColor={COLORS.accentBlue}
-      headerRight={
-        <TouchableOpacity onPress={() => refetch()} disabled={isLoading || isRefetching}>
-          <Text style={styles.refreshBtn}>↺</Text>
-        </TouchableOpacity>
-      }
-    >
+    <View>
+      <TouchableOpacity
+        style={styles.refreshInlineBtn}
+        onPress={() => refetch()}
+        disabled={isLoading || isRefetching}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.refreshBtn}>↺ Refresh brief</Text>
+      </TouchableOpacity>
       {!enabled ? (
         <Text style={styles.disabledText}>
           Enable AI summaries in Settings to see the World Brief.
@@ -89,7 +98,7 @@ function WorldBriefSection() {
       ) : (
         <Text style={styles.disabledText}>Configure an API key in Settings to enable AI briefs.</Text>
       )}
-    </Card>
+    </View>
   );
 }
 
@@ -176,12 +185,93 @@ const hotspotStyles = StyleSheet.create({
 
 // ── Main screen ────────────────────────────────────────────────────────────
 
+type PanelItem = {
+  key: PanelKey;
+  title: string;
+  render: () => React.ReactNode;
+};
+
+const PANEL_TITLE_MAP: Record<PanelKey, string> = {
+  worldBrief: 'World Brief',
+  news: 'Live News',
+  cii: 'Country Instability',
+  hotspots: 'Active Hotspots',
+  focalPoints: 'Focal Points',
+  military: 'Military Activity',
+  vessels: 'Naval Vessels',
+  anomalies: 'Anomalies',
+  posture: 'Strategic Posture',
+  markets: 'Markets',
+  outages: 'Outages',
+  weather: 'Weather',
+  liveVideo: 'Live Video',
+  techBrief: 'Tech Brief',
+  aiNews: 'AI News',
+  githubTrending: 'GitHub Trending',
+  startupFunding: 'Startup Funding',
+  unicornTracker: 'Unicorn Tracker',
+  layoffTracker: 'Layoff Tracker',
+  cyberThreats: 'Cyber Threats',
+  serviceStatus: 'Service Status',
+  techEvents: 'Tech Events',
+  marketTicker: 'Market Ticker',
+  livePrices: 'Live Prices',
+  sectorHeatmap: 'Sector Heatmap',
+  centralBankWatch: 'Central Bank Watch',
+  fredIndicators: 'FRED Indicators',
+  predictionMarkets: 'Prediction Markets',
+  btcEtfFlows: 'BTC ETF Flows',
+  stablecoins: 'Stablecoins',
+  forexPanel: 'Forex',
+  supplyChain: 'Supply Chain',
+  tradePolicy: 'Trade Policy',
+  economicPanel: 'Economic Indicators',
+  gulfFDI: 'Gulf FDI',
+  energyPrices: 'Energy Prices',
+  oilAnalytics: 'Oil Analytics',
+  chokepoints: 'Chokepoints',
+  miningNews: 'Mining News',
+  opecWatch: 'OPEC Watch',
+  shippingCosts: 'Shipping Costs',
+  commodityNews: 'Commodity News',
+  goodNewsBrief: 'Good News Brief',
+  humanProgress: 'Human Progress',
+  conservationWins: 'Conservation Wins',
+  renewableEnergy: 'Renewable Energy',
+  scienceBreakthroughs: 'Science Breakthroughs',
+  globalGiving: 'Global Giving',
+  peaceDeals: 'Peace Deals',
+  healthProgress: 'Health Progress',
+};
+
+const DEFAULT_PANEL_FALLBACK_ORDER: PanelKey[] = ['worldBrief', 'hotspots', 'cii', 'markets', 'weather'];
+
+function panelOrderStorageKey(variant: AppVariant): string {
+  return `${STORAGE_KEYS.panelOrderPrefix}${variant}`;
+}
+
+function ensurePanelOrder(
+  candidate: PanelKey[] | undefined,
+  variantPanels: PanelKey[],
+): PanelKey[] {
+  const activeSet = new Set<PanelKey>(variantPanels);
+  const filtered = (candidate ?? []).filter((panel) => activeSet.has(panel));
+  const remaining = variantPanels.filter((panel) => !filtered.includes(panel));
+  const combined = [...filtered, ...remaining];
+  return combined.length > 0 ? combined : [...DEFAULT_PANEL_FALLBACK_ORDER];
+}
+
 export default function IntelligenceScreen() {
   const navigation = useNavigation<IntelNavProp>();
   const insets     = useSafeAreaInsets();
+  const variant = useSettingsStore((s) => s.variant);
+  const accentColor = getVariantConfig(variant).accentColor;
+  const setAnalysis = useIntelligenceStore((state) => state.setAnalysis);
+  const setHotspotsInStore = useIntelligenceStore((state) => state.setHotspots);
 
   const { data: riskData, isLoading: riskLoading } = useStrategicRisks();
   const { data: hotspots, isLoading: hotspotsLoading } = useHotspots(true);
+  const { data: newsData } = useNewsDigest();
 
   const topRisks = (riskData ?? [])
     .filter((r) => r.overallRisk >= 30)
@@ -191,53 +281,218 @@ export default function IntelligenceScreen() {
   const activeHotspots = (hotspots ?? [])
     .filter((h) => h.level === 'high' || h.level === 'elevated')
     .sort((a, b) => (b.escalationScore ?? 0) - (a.escalationScore ?? 0));
+  const criticalHotspots = activeHotspots.filter((item) => item.level === 'high').length;
+  const topRiskScore = topRisks[0]?.overallRisk ?? 0;
+
+  const variantPanels = useMemo(() => getPanelsForVariant(variant), [variant]);
+  const [panelOrder, setPanelOrder] = useState<PanelKey[]>(() => ensurePanelOrder(undefined, variantPanels));
+  const [collapsedPanels, setCollapsedPanels] = useState<Set<PanelKey>>(new Set());
+
+  useEffect(() => {
+    const persisted = getObject<PanelKey[]>(panelOrderStorageKey(variant), []);
+    const nextOrder = ensurePanelOrder(persisted, variantPanels);
+    setPanelOrder(nextOrder);
+    setCollapsedPanels(new Set());
+  }, [variant, variantPanels]);
+
+  const persistOrder = React.useCallback((nextOrder: PanelKey[]) => {
+    setPanelOrder(nextOrder);
+    setObject(panelOrderStorageKey(variant), nextOrder);
+  }, [variant]);
+
+  const togglePanel = React.useCallback((panel: PanelKey) => {
+    setCollapsedPanels((prev) => {
+      const next = new Set(prev);
+      if (next.has(panel)) {
+        next.delete(panel);
+      } else {
+        next.add(panel);
+      }
+      return next;
+    });
+  }, []);
+
+  React.useEffect(() => {
+    if (hotspots) {
+      setHotspotsInStore(hotspots);
+    }
+  }, [hotspots, setHotspotsInStore]);
+
+  React.useEffect(() => {
+    const signals =
+      (newsData?.items ?? [])
+        .filter((item) => typeof item.lat === 'number' && typeof item.lon === 'number')
+        .map((item, index) => ({
+          id: item.id ?? `${item.link}:${index}`,
+          type: 'news_velocity' as const,
+          lat: item.lat as number,
+          lon: item.lon as number,
+          countryCode: undefined,
+          value: 1,
+          severity:
+            item.threat?.level === 'critical'
+              ? 4
+              : item.threat?.level === 'high'
+                ? 3
+                : item.threat?.level === 'medium'
+                  ? 2
+                  : 1,
+          timestamp: new Date(item.pubDate).getTime(),
+          metadata: {
+            newsId: item.id ?? item.link,
+          },
+        })) ?? [];
+
+    const mentionCounts = (newsData?.items ?? []).reduce<Record<string, number>>((acc, item) => {
+      const countryCode = (item.locationName ?? '').slice(0, 2).toUpperCase();
+      if (countryCode.length === 2) {
+        acc[countryCode] = (acc[countryCode] ?? 0) + 1;
+      }
+      return acc;
+    }, {});
+
+    const analysis = runAnalysis({
+      signals,
+      mentionCounts,
+      hotspots: hotspots ?? [],
+      focalPoints: [],
+    });
+    setAnalysis(analysis);
+  }, [newsData, hotspots, setAnalysis]);
+
+  const availablePanels = useMemo(() => {
+    const panelMap: Partial<Record<PanelKey, PanelItem>> = {
+      worldBrief: {
+        key: 'worldBrief',
+        title: PANEL_TITLE_MAP.worldBrief,
+        render: () => <WorldBriefPanelContent />,
+      },
+      hotspots: {
+        key: 'hotspots',
+        title: PANEL_TITLE_MAP.hotspots,
+        render: () => (
+          <View>
+            {activeHotspots.slice(0, 8).map((h) => (
+              <HotspotCard
+                key={h.id}
+                hotspot={h}
+                onPress={() => navigation.navigate('CountryDetail', { countryCode: h.id })}
+              />
+            ))}
+            {activeHotspots.length === 0 && !hotspotsLoading && (
+              <Text style={styles.emptyText}>No elevated hotspots detected.</Text>
+            )}
+          </View>
+        ),
+      },
+      cii: {
+        key: 'cii',
+        title: PANEL_TITLE_MAP.cii,
+        render: () => (
+          <View>
+            {topRisks.map((risk) => (
+              <CountryRiskRow
+                key={risk.countryCode}
+                code={risk.countryCode}
+                name={risk.country}
+                score={risk.overallRisk}
+                trend={risk.trend}
+                onPress={(code) => navigation.navigate('CountryDetail', { countryCode: code })}
+              />
+            ))}
+            {topRisks.length === 0 && !riskLoading && (
+              <Text style={styles.emptyText}>No countries above current risk threshold.</Text>
+            )}
+          </View>
+        ),
+      },
+      markets: {
+        key: 'markets',
+        title: PANEL_TITLE_MAP.markets,
+        render: () => (
+          <Text style={styles.disabledText}>
+            Market panels are currently surfaced on Home; drag order is saved per variant here.
+          </Text>
+        ),
+      },
+      weather: {
+        key: 'weather',
+        title: PANEL_TITLE_MAP.weather,
+        render: () => (
+          <Text style={styles.disabledText}>Weather panel placeholder for this variant.</Text>
+        ),
+      },
+    };
+
+    const fallbackSet = new Set(DEFAULT_PANEL_FALLBACK_ORDER);
+    const selectable = variantPanels.filter((panel) => panelMap[panel] || fallbackSet.has(panel));
+    const ordered = ensurePanelOrder(panelOrder, selectable);
+    return ordered.map((panel) => panelMap[panel] ?? {
+      key: panel,
+      title: PANEL_TITLE_MAP[panel] ?? panel,
+      render: () => (
+        <Text style={styles.disabledText}>Panel coming next in migration.</Text>
+      ),
+    });
+  }, [
+    activeHotspots,
+    hotspotsLoading,
+    navigation,
+    panelOrder,
+    riskLoading,
+    topRisks,
+    variantPanels,
+  ]);
+
+  const renderPanelItem = ({ item, drag, isActive }: RenderItemParams<PanelItem>) => {
+    const collapsed = collapsedPanels.has(item.key);
+    return (
+      <TouchableOpacity onLongPress={drag} disabled={isActive} activeOpacity={0.95}>
+        <Card
+          title={item.title}
+          subtitle="Long press and drag to reorder"
+          accentColor={accentColor}
+          onHeaderPress={() => togglePanel(item.key)}
+          headerRight={<Text style={styles.expandToggle}>{collapsed ? '▸' : '▾'}</Text>}
+          loading={item.key === 'hotspots' ? (hotspotsLoading && !hotspots) : item.key === 'cii' ? (riskLoading && !riskData) : false}
+          badge={item.key === 'cii' && topRisks.length > 0 ? `${topRisks.length}` : undefined}
+        >
+          {collapsed ? (
+            <Text style={styles.collapsedText}>Collapsed</Text>
+          ) : (
+            item.render()
+          )}
+        </Card>
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <View style={styles.root}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.bgSecondary} />
       <ScreenHeader title="Intelligence" showLiveIndicator />
-
-      <ScrollView
-        contentContainerStyle={{ paddingTop: SPACING.sm, paddingBottom: insets.bottom + 16 }}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* World Brief */}
-        <WorldBriefSection />
-
-        {/* Hotspots */}
-        <Card title="Active Hotspots" loading={hotspotsLoading && !hotspots}>
-          {activeHotspots.slice(0, 8).map((h) => (
-            <HotspotCard
-              key={h.id}
-              hotspot={h}
-              onPress={() => navigation.navigate('CountryDetail', { countryCode: h.id })}
-            />
-          ))}
-          {activeHotspots.length === 0 && !hotspotsLoading && (
-            <Text style={styles.emptyText}>No elevated hotspots detected.</Text>
-          )}
-        </Card>
-
-        {/* Strategic Risk table */}
-        <Card
-          title="Strategic Risk"
-          badge={topRisks.length > 0 ? `${topRisks.length}` : undefined}
-          loading={riskLoading && !riskData}
-          style={styles.cardNoHPad}
-          accentColor={COLORS.accentPrimary}
-        >
-          {topRisks.map((risk) => (
-            <CountryRiskRow
-              key={risk.countryCode}
-              code={risk.countryCode}
-              name={risk.country}
-              score={risk.overallRisk}
-              trend={risk.trend}
-              onPress={(code) => navigation.navigate('CountryDetail', { countryCode: code })}
-            />
-          ))}
-        </Card>
-      </ScrollView>
+      <ApiKeyBanner />
+      <View style={styles.metricsRow}>
+        <GlassCard style={styles.metricCard}>
+          <Text style={styles.metricLabel}>hotspots</Text>
+          <Text style={[styles.metricValue, { color: colors.high }]}>{activeHotspots.length}</Text>
+        </GlassCard>
+        <GlassCard style={styles.metricCard}>
+          <Text style={styles.metricLabel}>critical</Text>
+          <Text style={[styles.metricValue, { color: colors.critical }]}>{criticalHotspots}</Text>
+        </GlassCard>
+        <GlassCard style={styles.metricCard}>
+          <Text style={styles.metricLabel}>risk peak</Text>
+          <Text style={[styles.metricValue, { color: colors.medium }]}>{Math.round(topRiskScore)}</Text>
+        </GlassCard>
+      </View>
+      <DraggableFlatList
+        data={availablePanels}
+        keyExtractor={(item) => item.key}
+        renderItem={renderPanelItem}
+        contentContainerStyle={{ paddingTop: spacing.xs, paddingBottom: insets.bottom + 16 }}
+        onDragEnd={({ data }) => persistOrder(data.map((panel) => panel.key))}
+      />
     </View>
   );
 }
@@ -245,9 +500,30 @@ export default function IntelligenceScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.bgPrimary,
+    backgroundColor: colors.void,
   },
-  cardNoHPad: {},
+  metricsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: SPACING.base,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
+  },
+  metricCard: {
+    flex: 1,
+    minHeight: 60,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  metricLabel: {
+    ...typography.labelS,
+    color: colors.textMuted,
+  },
+  metricValue: {
+    ...typography.dataL,
+    marginTop: 3,
+  },
   loadRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,8 +559,28 @@ const styles = StyleSheet.create({
     color: COLORS.textDim,
   },
   refreshBtn: {
-    fontSize: TYPOGRAPHY.lg,
+    fontSize: TYPOGRAPHY.sm,
     color: COLORS.textDim,
     padding: 4,
+  },
+  refreshInlineBtn: {
+    alignSelf: 'flex-end',
+    marginRight: SPACING.base,
+    marginTop: SPACING.sm,
+    marginBottom: SPACING.xs,
+  },
+  expandToggle: {
+    color: COLORS.textSecondary,
+    fontSize: TYPOGRAPHY.lg,
+    fontWeight: TYPOGRAPHY.bold,
+    minWidth: 14,
+    textAlign: 'center',
+  },
+  collapsedText: {
+    paddingHorizontal: SPACING.base,
+    paddingBottom: SPACING.base,
+    color: COLORS.textDim,
+    fontSize: TYPOGRAPHY.sm,
+    fontStyle: 'italic',
   },
 });

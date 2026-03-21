@@ -11,7 +11,7 @@
  * - Advanced (reset, version info)
  */
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, ScrollView, StyleSheet, Text, TextInput,
   Switch, TouchableOpacity, Alert, StatusBar,
@@ -20,17 +20,26 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
-import { COLORS, SPACING, TYPOGRAPHY, RADIUS, SHADOWS } from '@/theme';
+import {
+  COLORS, SPACING, TYPOGRAPHY, RADIUS,
+  colors, spacing, typography, radius,
+} from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
-import { Card } from '@/components/ui/Card';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { VariantSwitcher } from '@/components/shared/VariantSwitcher';
 import { useSettingsStore } from '@/store/settingsStore';
-import { VARIANT_META } from '@/config/variants';
-import type { AppVariant } from '@/types';
+import { queryClient } from '@/app/AppProviders';
+import { getDefaultMapLayers } from '@/config/variants';
 
 // ── Re-usable field components ──────────────────────────────────────────────
 
 function SectionLabel({ label }: { label: string }) {
-  return <Text style={fieldStyles.sectionLabel}>{label.toUpperCase()}</Text>;
+  return (
+    <View style={styles.sectionLabelWrap}>
+      <SectionHeader title={label} accentColor={colors.plasma} />
+    </View>
+  );
 }
 
 function FieldRow({ label, children }: { label: string; children: React.ReactNode }) {
@@ -72,15 +81,6 @@ function SecretInput({
 }
 
 const fieldStyles = StyleSheet.create({
-  sectionLabel: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.bold,
-    color: COLORS.textDim,
-    letterSpacing: 1,
-    paddingHorizontal: SPACING.base,
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.xs,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -118,7 +118,7 @@ const fieldStyles = StyleSheet.create({
     flex: 1,
     fontSize: TYPOGRAPHY.sm,
     color: COLORS.textPrimary,
-    backgroundColor: COLORS.bgTertiary,
+    backgroundColor: colors.void,
     paddingHorizontal: SPACING.md,
     paddingVertical: 8,
     borderRadius: RADIUS.sm,
@@ -133,69 +133,11 @@ const fieldStyles = StyleSheet.create({
   },
 });
 
-// ── Variant picker ──────────────────────────────────────────────────────────
-
-function VariantPicker({ value, onChange }: { value: AppVariant; onChange: (v: AppVariant) => void }) {
-  const variants: AppVariant[] = ['full', 'tech', 'finance', 'happy'];
-
-  return (
-    <View style={variantStyles.grid}>
-      {variants.map((v) => {
-        const meta = VARIANT_META[v];
-        const active = v === value;
-        return (
-          <TouchableOpacity
-            key={v}
-            style={[variantStyles.chip, active && { borderColor: meta.accentColor, backgroundColor: meta.accentColor + '20' }]}
-            onPress={() => onChange(v)}
-            activeOpacity={0.8}
-          >
-            <Text style={variantStyles.icon}>{meta.icon}</Text>
-            <Text style={[variantStyles.label, active && { color: meta.accentColor }]}>
-              {meta.label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-}
-
-const variantStyles = StyleSheet.create({
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.md,
-    gap: SPACING.sm,
-  },
-  chip: {
-    flex: 1,
-    minWidth: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: SPACING.md,
-    borderRadius: RADIUS.md,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgElevated,
-    gap: 4,
-  },
-  icon: {
-    fontSize: 22,
-  },
-  label: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.medium,
-    color: COLORS.textSecondary,
-  },
-});
-
 // ── Main screen ────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
   const insets     = useSafeAreaInsets();
-  const { t, i18n } = useTranslation();
+  const { i18n } = useTranslation();
 
   const {
     variant, apiBaseUrl, enableAiSummaries, enableAlertBanner,
@@ -213,32 +155,47 @@ export default function SettingsScreen() {
     }
   }
 
+  const refreshDataQueries = useCallback(async () => {
+    await Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: ['news'] }),
+      queryClient.invalidateQueries({ queryKey: ['country'] }),
+      queryClient.invalidateQueries({ queryKey: ['market'] }),
+      queryClient.invalidateQueries({ queryKey: ['map'] }),
+    ]);
+  }, []);
+
+  const commitWorldMonitorKey = useCallback(async () => {
+    setSecret('worldmonitorApiKey', secrets.worldmonitorApiKey.trim());
+    await refreshDataQueries();
+  }, [refreshDataQueries, secrets.worldmonitorApiKey, setSecret]);
+
   function confirmReset() {
     Alert.alert(
       'Reset Settings',
-      'This will clear all preferences and API keys. Are you sure?',
+              'This will clear all preferences and API keys. Are you sure?',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Reset',
           style: 'destructive',
-          onPress: () => {
-            useSettingsStore.setState({
-              variant:           'full',
-              apiBaseUrl:        'https://worldmonitor.app',
-              enableAiSummaries: false,
-              enableAlertBanner: true,
-              enableMarketData:  true,
-              enableSatelliteMap: false,
-              secrets: {
-                groqApiKey:         '',
-                openrouterApiKey:   '',
-                ollamaApiUrl:       '',
-                ollamaModel:        'llama3',
-                finnhubApiKey:      '',
-                worldmonitorApiKey: '',
-              },
-            });
+          onPress: async () => {
+            setVariant('full');
+            setApiBaseUrl('https://www.worldmonitor.app');
+            useSettingsStore.getState().setMapLayers(getDefaultMapLayers('full'));
+            setEnableAiSummaries(false);
+            setEnableAlertBanner(true);
+            setEnableMarketData(true);
+            setEnableSatelliteMap(false);
+            setSecret('groqApiKey', '');
+            setSecret('openrouterApiKey', '');
+            setSecret('ollamaApiUrl', '');
+            setSecret('ollamaModel', 'llama3');
+            setSecret('finnhubApiKey', '');
+            setSecret('worldmonitorApiKey', '');
+            queryClient.removeQueries({ queryKey: ['news'] });
+            queryClient.removeQueries({ queryKey: ['country'] });
+            queryClient.removeQueries({ queryKey: ['market'] });
+            queryClient.removeQueries({ queryKey: ['map'] });
           },
         },
       ],
@@ -256,15 +213,14 @@ export default function SettingsScreen() {
     { code: 'ko', label: '한국어' },
     { code: 'zh', label: '中文' },
   ];
-
-  const currentLang = languages.find((l) => i18n.language.startsWith(l.code))?.label ?? 'English';
+  const languageCode = typeof i18n.language === 'string' ? i18n.language : 'en';
 
   return (
     <KeyboardAvoidingView
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={[styles.root, { paddingTop: 0 }]}>
+      <View style={styles.root}>
         <StatusBar barStyle="light-content" backgroundColor={COLORS.bgSecondary} />
         <ScreenHeader title="Settings" />
 
@@ -275,18 +231,18 @@ export default function SettingsScreen() {
         >
           {/* Variant */}
           <SectionLabel label="Product Profile" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <View style={styles.variantDescription}>
               <Text style={styles.variantDesc}>
-                Choose a variant to filter panels, map layers, and content focus.
+                Choose a variant to filter panels, map layers, feeds, and AI focus.
               </Text>
             </View>
-            <VariantPicker value={variant} onChange={setVariant} />
-          </View>
+            <VariantSwitcher value={variant} />
+          </GlassCard>
 
           {/* API Configuration */}
           <SectionLabel label="API Configuration" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <View style={fieldStyles.secretContainer}>
               <Text style={fieldStyles.secretLabel}>API Base URL</Text>
               <View style={fieldStyles.secretRow}>
@@ -295,7 +251,7 @@ export default function SettingsScreen() {
                   value={localApiUrl}
                   onChangeText={setLocalApiUrl}
                   onBlur={commitApiUrl}
-                  placeholder="https://worldmonitor.app"
+                  placeholder="https://www.worldmonitor.app"
                   placeholderTextColor={COLORS.textDim}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -303,14 +259,26 @@ export default function SettingsScreen() {
                 />
               </View>
               <Text style={styles.hint}>
-                Default: https://worldmonitor.app (live Vercel API). Override for self-hosted instances.
+                Default: https://www.worldmonitor.app.
               </Text>
             </View>
-          </View>
+            <SecretInput
+              label="WorldMonitor API Key (optional)"
+              placeholder="wm_..."
+              value={secrets.worldmonitorApiKey ?? ''}
+              onChangeText={(value) => setSecret('worldmonitorApiKey', value)}
+            />
+            <TouchableOpacity style={styles.keySaveBtn} onPress={commitWorldMonitorKey} activeOpacity={0.85}>
+              <Text style={styles.keySaveLabel}>Save & Reload</Text>
+            </TouchableOpacity>
+            <Text style={styles.hint}>
+              Keep this empty for normal app use. Add a key only for protected environments.
+            </Text>
+          </GlassCard>
 
           {/* AI Provider Keys */}
           <SectionLabel label="AI Provider Keys" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <SecretInput
               label="Groq API Key"
               placeholder="gsk_..."
@@ -343,72 +311,72 @@ export default function SettingsScreen() {
             <Text style={styles.hint}>
               Without API keys, AI briefs use extractive summarization. Keys are stored in encrypted local storage and never transmitted to worldmonitor.app.
             </Text>
-          </View>
+          </GlassCard>
 
           {/* Feature toggles */}
           <SectionLabel label="Features" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <FieldRow label="AI Summaries & Briefs">
               <Switch
                 value={enableAiSummaries}
                 onValueChange={setEnableAiSummaries}
-                thumbColor={enableAiSummaries ? COLORS.accentBlue : COLORS.textDim}
-                trackColor={{ true: COLORS.accentBlue + '55', false: COLORS.bgTertiary }}
+                thumbColor={enableAiSummaries ? colors.info : colors.textMuted}
+                trackColor={{ true: colors.infoMid, false: colors.graphite }}
               />
             </FieldRow>
             <FieldRow label="Alert Banner">
               <Switch
                 value={enableAlertBanner}
                 onValueChange={setEnableAlertBanner}
-                thumbColor={enableAlertBanner ? COLORS.accentBlue : COLORS.textDim}
-                trackColor={{ true: COLORS.accentBlue + '55', false: COLORS.bgTertiary }}
+                thumbColor={enableAlertBanner ? colors.info : colors.textMuted}
+                trackColor={{ true: colors.infoMid, false: colors.graphite }}
               />
             </FieldRow>
             <FieldRow label="Market Data">
               <Switch
                 value={enableMarketData}
                 onValueChange={setEnableMarketData}
-                thumbColor={enableMarketData ? COLORS.accentBlue : COLORS.textDim}
-                trackColor={{ true: COLORS.accentBlue + '55', false: COLORS.bgTertiary }}
+                thumbColor={enableMarketData ? colors.info : colors.textMuted}
+                trackColor={{ true: colors.infoMid, false: colors.graphite }}
               />
             </FieldRow>
             <FieldRow label="Satellite Map Layer">
               <Switch
                 value={enableSatelliteMap}
                 onValueChange={setEnableSatelliteMap}
-                thumbColor={enableSatelliteMap ? COLORS.accentBlue : COLORS.textDim}
-                trackColor={{ true: COLORS.accentBlue + '55', false: COLORS.bgTertiary }}
+                thumbColor={enableSatelliteMap ? colors.info : colors.textMuted}
+                trackColor={{ true: colors.infoMid, false: colors.graphite }}
               />
             </FieldRow>
-          </View>
+          </GlassCard>
 
           {/* Language */}
           <SectionLabel label="Language" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <View style={styles.langGrid}>
               {languages.map((lang) => {
-                const active = i18n.language.startsWith(lang.code);
+                const active = languageCode.startsWith(lang.code);
                 return (
                   <TouchableOpacity
                     key={lang.code}
-                    style={[styles.langChip, active && { borderColor: COLORS.accentBlue, backgroundColor: COLORS.accentBlue + '20' }]}
+                    style={[styles.langChip, active && { borderColor: colors.infoMid, backgroundColor: colors.infoFaint }]}
                     onPress={() => i18n.changeLanguage(lang.code)}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.langLabel, active && { color: COLORS.accentBlue }]}>{lang.label}</Text>
+                    <Text style={[styles.langLabel, active && { color: colors.info }]}>{lang.label}</Text>
                   </TouchableOpacity>
                 );
               })}
             </View>
-          </View>
+          </GlassCard>
 
           {/* Advanced */}
           <SectionLabel label="Advanced" />
-          <View style={styles.section}>
+          <GlassCard style={styles.section}>
             <TouchableOpacity style={styles.dangerRow} onPress={confirmReset}>
               <Text style={styles.dangerText}>Reset All Settings</Text>
             </TouchableOpacity>
-          </View>
+          </GlassCard>
 
           {/* Version info */}
           <Text style={styles.version}>Orbisynth · v1.0.0</Text>
@@ -424,21 +392,36 @@ const styles = StyleSheet.create({
   },
   root: {
     flex: 1,
-    backgroundColor: COLORS.bgPrimary,
+    backgroundColor: colors.void,
+  },
+  sectionLabelWrap: {
+    marginTop: spacing.sm,
   },
   section: {
-    backgroundColor: COLORS.bgSecondary,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: COLORS.border,
-    overflow: 'hidden',
+    marginHorizontal: SPACING.base,
+    marginBottom: spacing.sm,
+  },
+  keySaveBtn: {
+    marginHorizontal: SPACING.base,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.infoMid,
+    backgroundColor: colors.infoFaint,
+    alignItems: 'center',
+    paddingVertical: SPACING.sm,
+  },
+  keySaveLabel: {
+    ...typography.labelM,
+    color: colors.info,
   },
   hint: {
-    fontSize: TYPOGRAPHY.xs,
-    color: COLORS.textDim,
+    ...typography.micro,
+    color: colors.textMuted,
     paddingHorizontal: SPACING.base,
     paddingBottom: SPACING.md,
-    lineHeight: TYPOGRAPHY.xs * 1.6,
+    lineHeight: TYPOGRAPHY.xs * 1.4,
     fontStyle: 'italic',
   },
   variantDescription: {
@@ -447,8 +430,8 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.sm,
   },
   variantDesc: {
-    fontSize: TYPOGRAPHY.sm,
-    color: COLORS.textSecondary,
+    ...typography.bodyS,
+    color: colors.textSecondary,
   },
   langGrid: {
     flexDirection: 'row',
@@ -459,29 +442,28 @@ const styles = StyleSheet.create({
   langChip: {
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs,
-    borderRadius: RADIUS.full,
+    borderRadius: radius.full,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.bgElevated,
+    borderColor: colors.ash,
+    backgroundColor: colors.graphite,
   },
   langLabel: {
-    fontSize: TYPOGRAPHY.sm,
-    color: COLORS.textSecondary,
+    ...typography.bodyS,
+    color: colors.textSecondary,
   },
   dangerRow: {
     paddingHorizontal: SPACING.base,
     paddingVertical: SPACING.md,
   },
   dangerText: {
-    fontSize: TYPOGRAPHY.sm,
-    color: COLORS.error,
-    fontWeight: TYPOGRAPHY.medium,
+    ...typography.labelM,
+    color: colors.critical,
   },
   version: {
     textAlign: 'center',
     paddingTop: SPACING.xl,
     paddingBottom: SPACING.lg,
-    fontSize: TYPOGRAPHY.xs,
-    color: COLORS.textDim,
+    ...typography.micro,
+    color: colors.textMuted,
   },
 });

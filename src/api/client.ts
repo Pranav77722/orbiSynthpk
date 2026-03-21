@@ -1,136 +1,367 @@
-/**
- * Centralized HTTP client for World Monitor Mobile.
- * Replaces direct fetch() calls and the web app's Vercel Edge Function proxying.
- *
- * Architecture:
- * - Axios instance with baseURL from user settings
- * - Request timeout + retry logic
- * - Typed error handling
- * - Bearer token injection (WORLDMONITOR_API_KEY)
- * - Stale-fallback pattern via response interceptors
- *
- * All domain services import from this module, not from axios directly.
- */
-
-import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
+import { DEFAULT_API_BASE_URL, STORAGE_KEYS } from '@/config';
 import { storage } from '@/persistence/storage';
-import { STORAGE_KEYS } from '@/config';
+import { ApiError } from '@/types';
+import type { CachedPayload, EndpointCircuitStatus, GdeltParams } from '@/types';
+import {
+  clearAllCircuitStatuses,
+  clearCircuitStatus,
+  readCachedPayload,
+  readCircuitStatus,
+  writeCachedPayload,
+  writeCircuitStatus,
+} from '@/services/storageService';
 
-const REQUEST_TIMEOUT_MS  = 15_000; // 15s
-const MAX_RETRIES         = 2;
-const RETRY_DELAY_BASE_MS = 1000;
+const EDGE_BASE = 'https://api.worldmonitor.app';
+const PROXY = 'https://proxy.worldmonitor.app';
 
-// ── Create the shared Axios instance ──────────────────────────────────────
+const FIVE_MINUTES = 5 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10_000;
 
-function createApiClient(): AxiosInstance {
-  const baseURL = storage.getString(STORAGE_KEYS.apiBaseUrl) ?? 'https://worldmonitor.app';
+const TTL_MS: Record<string, number> = {
+  worldBrief: 5 * 60 * 1000,
+  rssProxy: 3 * 60 * 1000,
+  opensky: 60 * 1000,
+  acled: 60 * 60 * 1000,
+  earthquakes: 5 * 60 * 1000,
+  polymarket: 5 * 60 * 1000,
+  fredIndicators: 60 * 60 * 1000,
+  nasaFirms: 15 * 60 * 1000,
+};
 
-  const client = axios.create({
-    baseURL,
-    timeout: REQUEST_TIMEOUT_MS,
-    headers: {
-      'Content-Type': 'application/json',
-      'Accept': 'application/json',
+const jsonHeaders = { 'Content-Type': 'application/json' } as const;
+
+export const getWorldMonitorApiKey = (): string =>
+  (storage.getString(STORAGE_KEYS.apiKey) ?? '').trim();
+
+export const hasWorldMonitorApiKey = (): boolean => getWorldMonitorApiKey().length > 0;
+
+const createRequestSignal = (
+  signal: AbortSignal | null | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; clear: () => void } => {
+  const controller = new AbortController();
+  const forwardAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort();
+    } else {
+      signal.addEventListener('abort', forwardAbort, { once: true });
+    }
+  }
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  return {
+    signal: controller.signal,
+    clear: () => {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', forwardAbort);
     },
-  });
+  };
+};
 
-  // Inject API key header when configured
-  client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-    const apiKey = storage.getString(STORAGE_KEYS.apiKey) ?? '';
-    if (apiKey) {
-      config.headers['X-API-Key'] = apiKey;
+const normalizeBaseUrl = (value: string): string => {
+  const normalized = value.trim().replace(/\/+$/, '');
+  if (normalized === 'https://worldmonitor.app') {
+    return 'https://www.worldmonitor.app';
+  }
+  return normalized;
+};
+
+const getConfiguredBaseUrl = (): string => {
+  const configured = storage.getString(STORAGE_KEYS.apiBaseUrl);
+  if (typeof configured === 'string' && configured.trim().length > 0) {
+    return normalizeBaseUrl(configured);
+  }
+  return normalizeBaseUrl(DEFAULT_API_BASE_URL);
+};
+
+const resolveUrl = (path: string): string => {
+  if (path.startsWith('http')) {
+    return path;
+  }
+  const baseUrl = getConfiguredBaseUrl();
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${baseUrl}${normalizedPath}`;
+};
+
+const getAuthHeaders = (): Record<string, string> => {
+  const apiKey = getWorldMonitorApiKey();
+  if (!apiKey) {
+    return {};
+  }
+  return {
+    'X-WorldMonitor-Key': apiKey,
+    'X-API-Key': apiKey,
+    Authorization: `Bearer ${apiKey}`,
+  };
+};
+
+const getClientHeaders = (): Record<string, string> => ({
+  Referer: 'https://www.worldmonitor.app/',
+});
+
+const fetchJSON = async <T>(input: RequestInfo, init?: RequestInit): Promise<T> => {
+  const headers = new Headers(init?.headers);
+  const clientHeaders = getClientHeaders();
+  for (const [name, value] of Object.entries(clientHeaders)) {
+    if (!headers.has(name)) {
+      headers.set(name, value);
     }
-    return config;
-  });
+  }
+  const authHeaders = getAuthHeaders();
+  for (const [name, value] of Object.entries(authHeaders)) {
+    headers.set(name, value);
+  }
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+  if (init?.body && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
 
-  return client;
-}
+  const requestSignal = createRequestSignal(init?.signal, REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(input, {
+      ...init,
+      headers,
+      signal: requestSignal.signal,
+    });
 
-export let apiClient: AxiosInstance = createApiClient();
-
-/**
- * Rebuild the API client when the base URL changes (called from SettingsStore).
- * Existing query hooks automatically pick up the new baseURL on next refetch.
- */
-export function rebuildApiClient(): void {
-  apiClient = createApiClient();
-}
-
-// ── Retry helper ──────────────────────────────────────────────────────────
-
-async function withRetry<T>(fn: () => Promise<T>, retries = MAX_RETRIES): Promise<T> {
-  let lastError: unknown;
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      lastError = err;
-      if (!isRetryable(err) || attempt === retries) break;
-      await delay(RETRY_DELAY_BASE_MS * (attempt + 1));
+    if (!response.ok) {
+      let message = `Request failed (${response.status})`;
+      if (response.status === 401) {
+        message = 'Unauthorized request.';
+      }
+      const body = await response.text().catch(() => '');
+      throw new ApiError(message, String(input), response.status, body);
     }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      const textPreview = (await response.text()).slice(0, 120);
+      throw new ApiError(
+        `Unexpected response type for ${String(input)}: ${contentType || 'unknown'} (${textPreview})`,
+        String(input),
+        response.status,
+      );
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    requestSignal.clear();
   }
-  throw lastError;
-}
+};
 
-function isRetryable(err: unknown): boolean {
-  if (err instanceof AxiosError) {
-    // Retry on network errors or 5xx
-    const status = err.response?.status ?? 0;
-    return !err.response || status >= 500;
+const staleify = <T>(payload: CachedPayload<T>): T & { _stale: true; _staledAt: number } => ({
+  ...(payload.data as T),
+  _stale: true,
+  _staledAt: payload.fetchedAt,
+});
+
+const ttl = (key: keyof typeof TTL_MS): number => {
+  const value = TTL_MS[key];
+  if (typeof value !== 'number') {
+    throw new Error(`Missing TTL for ${String(key)}`);
   }
-  return false;
-}
+  return value;
+};
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const withCircuitBreaker = async <T>(
+  endpointKey: string,
+  fetcher: () => Promise<T>,
+  fallbackCacheKey: string,
+  ttlMs: number,
+): Promise<T> => {
+  const now = Date.now();
+  const circuit = readCircuitStatus(endpointKey);
+  const cached = readCachedPayload<T>(fallbackCacheKey);
 
-// ── Public request helpers ─────────────────────────────────────────────────
+  if (circuit?.openUntil && circuit.openUntil > now) {
+    if (cached) {
+      return staleify(cached) as T;
+    }
+    throw new ApiError(`Circuit open for ${endpointKey}`, endpointKey, 503);
+  }
 
-export async function apiGet<T>(path: string, config?: AxiosRequestConfig): Promise<T> {
-  return withRetry(async () => {
-    const resp = await apiClient.get<T>(path, config);
-    return resp.data;
+  try {
+    const data = await fetcher();
+    writeCachedPayload<T>(fallbackCacheKey, {
+      data,
+      fetchedAt: now,
+      ttlMs,
+    });
+    clearCircuitStatus(endpointKey);
+    return data;
+  } catch (error) {
+    console.error(`[apiClient] ${endpointKey} request failed:`, error);
+    const existing = circuit ?? {
+      failures: 0,
+      windowStartedAt: now,
+    };
+
+    const inWindow = now - existing.windowStartedAt <= FIVE_MINUTES;
+    const failures = inWindow ? existing.failures + 1 : 1;
+    const windowStartedAt = inWindow ? existing.windowStartedAt : now;
+    const next: EndpointCircuitStatus = {
+      failures,
+      windowStartedAt,
+      openUntil: failures >= 3 ? now + FIVE_MINUTES : undefined,
+    };
+    writeCircuitStatus(endpointKey, next);
+
+    if (cached) {
+      return staleify(cached) as T;
+    }
+
+    throw error;
+  }
+};
+
+export const api = {
+  worldBrief: <T>() =>
+    withCircuitBreaker(
+      'worldBrief',
+      () => fetchJSON<T>(`${EDGE_BASE}/ai/world-brief`),
+      'worldBrief',
+      ttl('worldBrief'),
+    ),
+
+  classifyArticle: <T>(headline: string) =>
+    withCircuitBreaker(
+      'classifyArticle',
+      () =>
+        fetchJSON<T>(`${EDGE_BASE}/ai/classify`, {
+          method: 'POST',
+          headers: jsonHeaders,
+          body: JSON.stringify({ headline }),
+        }),
+      `classifyArticle:${headline}`,
+      24 * 60 * 60 * 1000,
+    ),
+
+  extractEntities: <T>(text: string) =>
+    withCircuitBreaker(
+      'extractEntities',
+      () =>
+        fetchJSON<T>(`${EDGE_BASE}/ai/ner`, {
+          method: 'POST',
+          headers: jsonHeaders,
+          body: JSON.stringify({ text }),
+        }),
+      `extractEntities:${text.slice(0, 120)}`,
+      24 * 60 * 60 * 1000,
+    ),
+
+  rssProxy: <T>(feedUrl: string) =>
+    withCircuitBreaker(
+      'rssProxy',
+      () => fetchJSON<T>(`${PROXY}/rss?url=${encodeURIComponent(feedUrl)}`),
+      `rss:${feedUrl}`,
+      ttl('rssProxy'),
+    ),
+
+  gdelt: <T>(params: GdeltParams) =>
+    withCircuitBreaker(
+      'gdelt',
+      () => fetchJSON<T>(`${EDGE_BASE}/gdelt?${new URLSearchParams(params as Record<string, string>)}`),
+      `gdelt:${JSON.stringify(params)}`,
+      5 * 60 * 1000,
+    ),
+
+  acled: <T>() =>
+    withCircuitBreaker('acled', () => fetchJSON<T>(`${EDGE_BASE}/acled`), 'acled', ttl('acled')),
+
+  opensky: <T>() =>
+    withCircuitBreaker(
+      'opensky',
+      () => fetchJSON<T>(`${EDGE_BASE}/opensky`),
+      'opensky',
+      ttl('opensky'),
+    ),
+
+  vessels: <T>() =>
+    withCircuitBreaker(
+      'vessels',
+      () => fetchJSON<T>(`${EDGE_BASE}/vessels`),
+      'vessels',
+      60 * 1000,
+    ),
+
+  earthquakes: <T>() =>
+    withCircuitBreaker(
+      'earthquakes',
+      () => fetchJSON<T>(`${EDGE_BASE}/usgs`),
+      'earthquakes',
+      ttl('earthquakes'),
+    ),
+
+  nasaFirms: <T>() =>
+    withCircuitBreaker(
+      'nasaFirms',
+      () => fetchJSON<T>(`${EDGE_BASE}/nasa-firms`),
+      'nasaFirms',
+      ttl('nasaFirms'),
+    ),
+
+  weather: <T>() =>
+    withCircuitBreaker(
+      'weather',
+      () => fetchJSON<T>(`${EDGE_BASE}/weather`),
+      'weather',
+      15 * 60 * 1000,
+    ),
+
+  internetOutages: <T>() =>
+    withCircuitBreaker(
+      'internetOutages',
+      () => fetchJSON<T>(`${EDGE_BASE}/cloudflare-radar`),
+      'internetOutages',
+      15 * 60 * 1000,
+    ),
+
+  polymarket: <T>(tags: string[]) =>
+    withCircuitBreaker(
+      'polymarket',
+      () => fetchJSON<T>(`${EDGE_BASE}/polymarket?tags=${encodeURIComponent(tags.join(','))}`),
+      `polymarket:${tags.join(',')}`,
+      ttl('polymarket'),
+    ),
+
+  fredIndicators: <T>(series: string[]) =>
+    withCircuitBreaker(
+      'fredIndicators',
+      () => fetchJSON<T>(`${EDGE_BASE}/fred?series=${encodeURIComponent(series.join(','))}`),
+      `fredIndicators:${series.join(',')}`,
+      ttl('fredIndicators'),
+    ),
+
+  cyberThreats: <T>() =>
+    withCircuitBreaker(
+      'cyberThreats',
+      () => fetchJSON<T>(`${EDGE_BASE}/cyber-threats`),
+      'cyberThreats',
+      5 * 60 * 1000,
+    ),
+};
+
+export const rebuildApiClient = (): void => {
+  // Intentionally no-op: fetch-based client resolves per-request.
+};
+
+let initializedForSession = false;
+
+export const initializeApiClientSession = (): void => {
+  if (initializedForSession) {
+    return;
+  }
+  clearAllCircuitStatuses();
+  initializedForSession = true;
+};
+
+export const apiGet = async <T>(path: string): Promise<T> => fetchJSON<T>(resolveUrl(path));
+
+export const apiPost = async <T>(path: string, data: unknown): Promise<T> =>
+  fetchJSON<T>(resolveUrl(path), {
+    method: 'POST',
+    headers: jsonHeaders,
+    body: JSON.stringify(data),
   });
-}
-
-export async function apiPost<T>(path: string, data: unknown, config?: AxiosRequestConfig): Promise<T> {
-  return withRetry(async () => {
-    const resp = await apiClient.post<T>(path, data, config);
-    return resp.data;
-  });
-}
-
-// ── Typed error wrapper ────────────────────────────────────────────────────
-
-export class ApiRequestError extends Error {
-  constructor(
-    message: string,
-    public readonly statusCode: number | null,
-    public readonly endpoint: string,
-  ) {
-    super(message);
-    this.name = 'ApiRequestError';
-  }
-
-  get isNetworkError(): boolean {
-    return this.statusCode === null;
-  }
-
-  get isServerError(): boolean {
-    return (this.statusCode ?? 0) >= 500;
-  }
-
-  get isAuthError(): boolean {
-    return this.statusCode === 401 || this.statusCode === 403;
-  }
-}
-
-export function toApiError(err: unknown, endpoint: string): ApiRequestError {
-  if (err instanceof AxiosError) {
-    const status = err.response?.status ?? null;
-    const message = err.response?.data?.message ?? err.message;
-    return new ApiRequestError(message, status, endpoint);
-  }
-  return new ApiRequestError(String(err), null, endpoint);
-}

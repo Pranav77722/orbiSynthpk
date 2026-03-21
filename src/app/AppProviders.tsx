@@ -17,7 +17,8 @@ import { StyleSheet } from 'react-native';
 
 import '@/i18n';                     // Initialize i18n as a side effect
 import { COLORS } from '@/theme';
-import { rebuildApiClient } from '@/api/client';
+import { ThemeProvider } from '@/theme/ThemeContext';
+import { initializeApiClientSession, rebuildApiClient } from '@/api/client';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBackgroundRefresh } from '@/hooks/useBackgroundRefresh';
 
@@ -32,6 +33,7 @@ export const queryClient = new QueryClient({
       retry: 2,
       refetchOnWindowFocus: false,    // Mobile doesn't have "window focus"
       refetchOnReconnect: true,       // Refetch when network reconnects
+      networkMode: 'always',
     },
   },
 });
@@ -57,6 +59,13 @@ function BackgroundRefreshActivator() {
   return null;
 }
 
+function ApiClientBoot() {
+  useEffect(() => {
+    initializeApiClientSession();
+  }, []);
+  return null;
+}
+
 interface AppProvidersProps {
   children: React.ReactNode;
 }
@@ -66,9 +75,12 @@ export function AppProviders({ children }: AppProvidersProps) {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
-          <ApiClientSync />
-          <BackgroundRefreshActivator />
-          {children}
+          <ThemeProvider>
+            <ApiClientBoot />
+            <ApiClientSync />
+            <BackgroundRefreshActivator />
+            {children}
+          </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

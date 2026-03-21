@@ -21,11 +21,11 @@ import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { COLORS, TYPOGRAPHY } from '@/theme';
+import { COLORS, TYPOGRAPHY, colors, radius, typography } from '@/theme';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getVariantTheme } from '@/theme/variant';
+import { useVariantTheme } from '@/theme/variant';
 
 // Screens
 import HomeScreen               from '@/screens/Home/HomeScreen';
@@ -162,35 +162,59 @@ function TabIcon({ label, focused, color }: { label: string; focused: boolean; c
     Home:         '⌂',
     Map:          '🗺',
     Feed:         '📰',
-    Countries:    '🌍',
-    Intelligence: '🔍',
+    Countries:    '🏛',
+    Intelligence: '📡',
     Settings:     '⚙',
   };
+  const iconColor = focused ? color : colors.textMuted;
+  const iconOpacity = focused ? 1 : 0.85;
+  const activePillStyle = focused ? [styles.activePill, { backgroundColor: `${color}26` }] : null;
+  const activeUnderlineStyle = focused ? [styles.activeUnderline, { backgroundColor: color }] : null;
   return (
-    <Text style={[styles.tabIcon, { color, opacity: focused ? 1 : 0.6 }]}>
-      {icons[label] ?? '·'}
-    </Text>
+    <View style={styles.tabIconWrap}>
+      {activePillStyle ? <View style={activePillStyle} /> : null}
+      <Text style={[styles.tabIcon, { color: iconColor, opacity: iconOpacity }]}>
+        {icons[label] ?? '·'}
+      </Text>
+      {activeUnderlineStyle ? <View style={activeUnderlineStyle} /> : null}
+    </View>
   );
 }
+
+type TabIconRenderProps = { focused: boolean; color: string };
+
+function createTabIconRenderer(label: keyof TabParamList) {
+  return ({ focused, color }: TabIconRenderProps) => (
+    <TabIcon label={label} focused={focused} color={color} />
+  );
+}
+
+const TAB_ICON_RENDERERS: Record<keyof TabParamList, (props: TabIconRenderProps) => React.ReactNode> = {
+  Home: createTabIconRenderer('Home'),
+  Map: createTabIconRenderer('Map'),
+  Feed: createTabIconRenderer('Feed'),
+  Countries: createTabIconRenderer('Countries'),
+  Intelligence: createTabIconRenderer('Intelligence'),
+  Settings: createTabIconRenderer('Settings'),
+};
 
 // ── Root navigator ─────────────────────────────────────────────────────────
 
 export default function RootNavigator() {
   const variant = useSettingsStore((s) => s.variant);
-  const theme   = getVariantTheme(variant);
+  const theme   = useVariantTheme(variant);
 
   return (
     <NavigationContainer>
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarStyle:      styles.tabBar,
+          tabBarStyle: styles.tabBar,
+          tabBarItemStyle: styles.tabItem,
           tabBarActiveTintColor:   theme.tabBarActive,
-          tabBarInactiveTintColor: COLORS.textDim,
-          tabBarLabelStyle:  styles.tabLabel,
-          tabBarIcon: ({ focused, color }) => (
-            <TabIcon label={route.name} focused={focused} color={color} />
-          ),
+          tabBarInactiveTintColor: colors.textMuted,
+          tabBarLabelStyle: styles.tabLabel,
+          tabBarIcon: TAB_ICON_RENDERERS[route.name as keyof TabParamList],
         })}
       >
         <Tab.Screen name="Home"         component={HomeStack}         options={{ title: 'Home' }} />
@@ -206,18 +230,41 @@ export default function RootNavigator() {
 
 const styles = StyleSheet.create({
   tabBar: {
-    backgroundColor: COLORS.bgSecondary,
-    borderTopColor:  COLORS.border,
+    backgroundColor: colors.void,
+    borderTopColor: colors.ash,
     borderTopWidth:  1,
-    paddingBottom:   4,
-    paddingTop:      4,
-    height:          60,
+    paddingBottom: 6,
+    paddingTop: 6,
+    height: 64,
+  },
+  tabItem: {
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   tabLabel: {
-    fontSize:   10,
-    fontWeight: '500',
+    ...typography.labelS,
+    marginTop: 2,
+  },
+  tabIconWrap: {
+    width: 44,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activePill: {
+    position: 'absolute',
+    width: 44,
+    height: 36,
+    borderRadius: 12,
   },
   tabIcon: {
-    fontSize: 20,
+    fontSize: 22,
+  },
+  activeUnderline: {
+    position: 'absolute',
+    bottom: -8,
+    width: 16,
+    height: 2,
+    borderRadius: radius.full,
   },
 });

@@ -1,17 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!--
-  Android manifest for World Monitor mobile app.
-
-  Required setup before building:
-  1. Replace YOUR_GOOGLE_MAPS_API_KEY with a valid key from Google Cloud Console
-     (enable Maps SDK for Android).
-  2. Set minSdkVersion 24+ for react-native-mmkv JSI support.
--->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <!-- Network permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".MainApplication"
@@ -33,7 +26,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Deep links: orbisynth://country/US etc. -->
+
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -42,11 +35,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Google Maps API key -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="YOUR_GOOGLE_MAPS_API_KEY" />
+            android:value="${googleMapsApiKey}" />
 
     </application>
-
 </manifest>

@@ -39,7 +39,7 @@ export function setString(key: string, value: string): void {
 
 export function getObject<T>(key: string, defaultValue: T): T {
   const raw = storage.getString(key);
-  if (!raw) return defaultValue;
+  if (!raw) {return defaultValue;}
   try {
     return JSON.parse(raw) as T;
   } catch {
@@ -72,7 +72,7 @@ export interface CacheEntry<T> {
 
 export function getCached<T>(key: string): CacheEntry<T> | null {
   const raw = cacheStorage.getString(key);
-  if (!raw) return null;
+  if (!raw) {return null;}
   try {
     return JSON.parse(raw) as CacheEntry<T>;
   } catch {

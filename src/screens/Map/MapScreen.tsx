@@ -1,138 +1,91 @@
 /**
- * Map screen.
+ * Map screen powered by MapLibre + OSM raster tiles.
  *
- * Replaces the web app's 3D globe.gl + deck.gl map with a native flat map.
- *
- * Architecture decision (documented):
- * The web app uses globe.gl (Three.js-based 3D globe) and deck.gl for rendering
- * geospatial layers. Neither is feasible in React Native without significant custom
- * native module work and severe performance penalties on mid-range Android devices.
- *
- * REPLACEMENT: react-native-maps with OpenStreetMap tiles.
- * Tradeoffs:
- *   - Flat 2D map vs 3D globe → preserves all geospatial data and layer functionality
- *   - Layer rendering via MapView Markers/Overlays (clustering enabled)
- *   - Country selection via region-specific marker taps
- *   - All original layers (conflicts, bases, nuclear, hotspots, etc.) preserved
- *   - Layer toggle panel accessed via FAB → bottom sheet
- *
- * This is the correct Android-native architecture for this capability.
+ * This avoids Google Maps API-key dependency for core map rendering while
+ * keeping layer toggles and data overlays intact.
  */
 
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View, StyleSheet, TouchableOpacity, Text, Modal,
-  ScrollView, Switch, FlatList,
+  ScrollView, Switch,
 } from 'react-native';
-import MapView, { Marker, Circle, type Region, PROVIDER_GOOGLE } from 'react-native-maps';
+import {
+  Camera,
+  MapView,
+  PointAnnotation,
+} from '@maplibre/maplibre-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { COLORS, SPACING, TYPOGRAPHY, RADIUS } from '@/theme';
-import { useConflictEvents, useHotspots, useMilitaryBases, useNuclearFacilities, useEarthquakes } from '@/hooks/useMapLayers';
+import {
+  useConflictEvents,
+  useEarthquakes,
+  useHotspots,
+  useLayerEnabled,
+  useMilitaryBases,
+  useNuclearFacilities,
+} from '@/hooks/useMapLayers';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useMapStore } from '@/store/mapStore';
+import { getGroupedLayersForVariant } from '@/data/layerRegistry';
 
-import type { MapStackParamList } from '@/navigation/RootNavigator';
-
-type MapNavProp = NativeStackNavigationProp<MapStackParamList>;
-
-// ── Layer toggle panel ─────────────────────────────────────────────────────
-
-type LayerGroup = 'geo' | 'mil' | 'infra' | 'cyber' | 'env' | 'econ' | 'tech' | 'happy' | 'overlay';
-
-const GROUP_LABELS: Record<LayerGroup, string> = {
-  geo:     'Geopolitical',
-  mil:     'Military',
-  infra:   'Infrastructure',
-  cyber:   'Intelligence / Cyber',
-  env:     'Environment',
-  econ:    'Economy / Finance',
-  tech:    'Technology',
-  happy:   'Positive / Environment',
-  overlay: 'Overlays',
-};
-
-interface LayerToggleItem {
-  key: string;
-  label: string;
-  color: string;
-  group: LayerGroup;
+interface RegionEventPayload {
+  geometry?: {
+    coordinates?: number[];
+  };
+  properties?: {
+    zoomLevel?: number;
+  };
 }
 
-const LAYER_ITEMS: LayerToggleItem[] = [
-  // ── Geopolitical ──────────────────────────────────────────────────────────
-  { key: 'conflicts',            label: 'Conflict Events',    color: COLORS.threatCritical,  group: 'geo' },
-  { key: 'hotspots',             label: 'Intel Hotspots',     color: COLORS.accentOrange,    group: 'geo' },
-  { key: 'sanctions',            label: 'Sanctions',          color: '#dc2626',              group: 'geo' },
-  { key: 'ucdpEvents',           label: 'Armed Conflict (UCDP)', color: '#ef4444',           group: 'geo' },
-  { key: 'protests',             label: 'Protests',           color: '#f97316',              group: 'geo' },
-  { key: 'displacement',         label: 'Displacement Flows', color: '#fb923c',              group: 'geo' },
-  { key: 'iranAttacks',          label: 'Iran Attacks',       color: '#b91c1c',              group: 'geo' },
-  // ── Military ─────────────────────────────────────────────────────────────
-  { key: 'bases',                label: 'Military Bases',     color: COLORS.accentBlue,      group: 'mil' },
-  { key: 'nuclear',              label: 'Nuclear Sites',      color: '#a855f7',              group: 'mil' },
-  { key: 'military',             label: 'Military Activity',  color: '#6366f1',              group: 'mil' },
-  { key: 'irradiators',          label: 'Gamma Irradiators',  color: '#7c3aed',              group: 'mil' },
-  { key: 'spaceports',           label: 'Spaceports',         color: '#4f46e5',              group: 'mil' },
-  { key: 'gpsJamming',           label: 'GPS Jamming',        color: '#0ea5e9',              group: 'mil' },
-  // ── Infrastructure ───────────────────────────────────────────────────────
-  { key: 'cables',               label: 'Undersea Cables',    color: '#0284c7',              group: 'infra' },
-  { key: 'pipelines',            label: 'Pipelines',          color: '#0369a1',              group: 'infra' },
-  { key: 'waterways',            label: 'Strategic Waterways',color: '#0891b2',              group: 'infra' },
-  { key: 'datacenters',          label: 'AI Data Centers',    color: '#06b6d4',              group: 'infra' },
-  { key: 'tradeRoutes',          label: 'Trade Routes',       color: '#0e7490',              group: 'infra' },
-  { key: 'ais',                  label: 'Ship Traffic (AIS)', color: '#155e75',              group: 'infra' },
-  { key: 'flights',              label: 'Flight Delays',      color: '#1e40af',              group: 'infra' },
-  // ── Intelligence / Cyber ─────────────────────────────────────────────────
-  { key: 'cyberThreats',         label: 'Cyber Threats',      color: '#06b6d4',              group: 'cyber' },
-  { key: 'outages',              label: 'Internet Outages',   color: '#f59e0b',              group: 'cyber' },
-  { key: 'ciiChoropleth',        label: 'CII Instability Map',color: '#b45309',              group: 'cyber' },
-  // ── Environment ──────────────────────────────────────────────────────────
-  { key: 'natural',              label: 'Earthquakes',        color: COLORS.accentYellow,    group: 'env' },
-  { key: 'fires',                label: 'Wildfires',          color: '#f97316',              group: 'env' },
-  { key: 'weather',              label: 'Weather Alerts',     color: '#a3e635',              group: 'env' },
-  { key: 'climate',              label: 'Climate Anomalies',  color: '#4ade80',              group: 'env' },
-  // ── Economy / Finance ────────────────────────────────────────────────────
-  { key: 'economic',             label: 'Economic Centers',   color: '#22c55e',              group: 'econ' },
-  { key: 'minerals',             label: 'Critical Minerals',  color: '#84cc16',              group: 'econ' },
-  { key: 'stockExchanges',       label: 'Stock Exchanges',    color: '#16a34a',              group: 'econ' },
-  { key: 'financialCenters',     label: 'Financial Centers',  color: '#15803d',              group: 'econ' },
-  { key: 'centralBanks',         label: 'Central Banks',      color: '#166534',              group: 'econ' },
-  { key: 'commodityHubs',        label: 'Commodity Hubs',     color: '#14532d',              group: 'econ' },
-  { key: 'gulfInvestments',      label: 'GCC Investments',    color: '#d97706',              group: 'econ' },
-  { key: 'miningSites',          label: 'Mining Sites',       color: '#92400e',              group: 'econ' },
-  { key: 'processingPlants',     label: 'Processing Plants',  color: '#78350f',              group: 'econ' },
-  { key: 'commodityPorts',       label: 'Commodity Ports',    color: '#451a03',              group: 'econ' },
-  // ── Tech ─────────────────────────────────────────────────────────────────
-  { key: 'startupHubs',          label: 'Startup Hubs',       color: '#3b82f6',              group: 'tech' },
-  { key: 'techHQs',              label: 'Tech HQs',           color: '#2563eb',              group: 'tech' },
-  { key: 'cloudRegions',         label: 'Cloud Regions',      color: '#1d4ed8',              group: 'tech' },
-  { key: 'accelerators',         label: 'Accelerators',       color: '#1e3a8a',              group: 'tech' },
-  { key: 'techEvents',           label: 'Tech Events',        color: '#312e81',              group: 'tech' },
-  // ── Happy / Positive ─────────────────────────────────────────────────────
-  { key: 'positiveEvents',       label: 'Positive Events',    color: '#a855f7',              group: 'happy' },
-  { key: 'kindness',             label: 'Acts of Kindness',   color: '#ec4899',              group: 'happy' },
-  { key: 'happiness',            label: 'World Happiness',    color: '#f472b6',              group: 'happy' },
-  { key: 'speciesRecovery',      label: 'Species Recovery',   color: '#86efac',              group: 'happy' },
-  { key: 'renewableInstallations',label:'Clean Energy',       color: '#4ade80',              group: 'happy' },
-  // ── Overlay ──────────────────────────────────────────────────────────────
-  { key: 'news',                 label: 'News Markers',       color: COLORS.textSecondary,   group: 'overlay' },
-  { key: 'dayNight',             label: 'Day / Night',        color: '#334155',              group: 'overlay' },
-];
+const OSM_RASTER_STYLE = {
+  version: 8,
+  name: 'Orbisynth OSM',
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      attribution: '© OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    {
+      id: 'osm-raster',
+      type: 'raster',
+      source: 'osm',
+      minzoom: 0,
+      maxzoom: 22,
+    },
+  ],
+};
+
+const INITIAL_CENTER: [number, number] = [0, 20];
+
+function isValidCoordinate(lat: number | undefined, lon: number | undefined): lat is number {
+  return typeof lat === 'number'
+    && typeof lon === 'number'
+    && Number.isFinite(lat)
+    && Number.isFinite(lon)
+    && lat <= 90
+    && lat >= -90
+    && lon <= 180
+    && lon >= -180;
+}
+
+function markerSize(magnitude: number | undefined): number {
+  if (typeof magnitude !== 'number' || !Number.isFinite(magnitude)) {
+    return 7;
+  }
+  return Math.min(18, Math.max(7, Math.round(magnitude * 2.2)));
+}
 
 function LayerPanel({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const mapLayers  = useSettingsStore((s) => s.mapLayers);
   const setLayer   = useSettingsStore((s) => s.setMapLayer);
-
-  // Group items by category
-  const groups = Object.keys(GROUP_LABELS) as LayerGroup[];
-  const grouped = groups.map((g) => ({
-    group: g,
-    label: GROUP_LABELS[g],
-    items: LAYER_ITEMS.filter((i) => i.group === g),
-  }));
+  const variant    = useSettingsStore((s) => s.variant);
+  const grouped    = getGroupedLayersForVariant(variant);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -144,14 +97,20 @@ function LayerPanel({ visible, onClose }: { visible: boolean; onClose: () => voi
               <View key={group}>
                 <Text style={layerStyles.groupLabel}>{label}</Text>
                 {items.map((item) => (
-                  <View key={item.key} style={layerStyles.row}>
+                  <View key={item.id} style={layerStyles.row}>
                     <View style={[layerStyles.dot, { backgroundColor: item.color }]} />
-                    <Text style={layerStyles.label}>{item.label}</Text>
+                    <View style={layerStyles.labelWrap}>
+                      <Text style={layerStyles.label}>{item.icon} {item.displayName}</Text>
+                      <Text style={layerStyles.meta}>
+                        {item.dataSource === 'dynamic' ? 'Dynamic' : 'Static'}
+                        {item.defaultZoom != null ? ` · Zoom ≥ ${item.defaultZoom}` : ''}
+                      </Text>
+                    </View>
                     <Switch
-                      value={Boolean(mapLayers[item.key as keyof typeof mapLayers])}
-                      onValueChange={(v) => setLayer(item.key as any, v)}
+                      value={Boolean(mapLayers[item.id])}
+                      onValueChange={(value) => setLayer(item.id, value)}
                       trackColor={{ false: COLORS.bgTertiary, true: item.color + '80' }}
-                      thumbColor={Boolean(mapLayers[item.key as keyof typeof mapLayers]) ? item.color : COLORS.textDim}
+                      thumbColor={mapLayers[item.id] ? item.color : COLORS.textDim}
                     />
                   </View>
                 ))}
@@ -167,112 +126,163 @@ function LayerPanel({ visible, onClose }: { visible: boolean; onClose: () => voi
   );
 }
 
-// ── Main map screen ────────────────────────────────────────────────────────
-
 export default function MapScreen() {
-  const navigation    = useNavigation<MapNavProp>();
-  const insets        = useSafeAreaInsets();
+  const insets = useSafeAreaInsets();
   const [layerOpen, setLayerOpen] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
 
-  const mapLayers   = useSettingsStore((s) => s.mapLayers);
-  const { setFocusedCountry, setCamera } = useMapStore();
+  const setCamera = useMapStore((s) => s.setCamera);
 
-  const { data: conflicts }  = useConflictEvents();
-  const { data: hotspots }   = useHotspots();
-  const { data: bases }      = useMilitaryBases();
-  const { data: nuclear }    = useNuclearFacilities();
-  const { data: earthquakes }= useEarthquakes();
+  const conflictsEnabled = useLayerEnabled('conflicts');
+  const hotspotsEnabled = useLayerEnabled('hotspots');
+  const basesEnabled = useLayerEnabled('bases');
+  const nuclearEnabled = useLayerEnabled('nuclear');
+  const earthquakesEnabled = useLayerEnabled('natural');
 
-  const mapRef = useRef<MapView>(null);
+  const { data: conflicts } = useConflictEvents();
+  const { data: hotspots } = useHotspots();
+  const { data: bases } = useMilitaryBases();
+  const { data: nuclear } = useNuclearFacilities();
+  const { data: earthquakes } = useEarthquakes();
 
-  const handleMarkerPress = useCallback((countryCode?: string) => {
-    if (countryCode) {
-      navigation.navigate('CountryDetail', { countryCode });
+  const onRegionDidChange = useCallback((feature: RegionEventPayload) => {
+    const coordinates = feature.geometry?.coordinates;
+    if (!coordinates || coordinates.length < 2) {
+      return;
     }
-  }, [navigation]);
+    const lon = coordinates[0];
+    const lat = coordinates[1];
+    if (
+      typeof lat !== 'number'
+      || typeof lon !== 'number'
+      || !Number.isFinite(lat)
+      || !Number.isFinite(lon)
+      || lat > 90
+      || lat < -90
+      || lon > 180
+      || lon < -180
+    ) {
+      return;
+    }
+    const zoom = feature.properties?.zoomLevel;
+    setCamera(lat, lon, typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : 2);
+  }, [setCamera]);
+
+  const conflictMarkers = useMemo(
+    () => (conflicts ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
+    [conflicts],
+  );
+  const hotspotMarkers = useMemo(
+    () => (hotspots ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
+    [hotspots],
+  );
+  const baseMarkers = useMemo(
+    () => (bases ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
+    [bases],
+  );
+  const nuclearMarkers = useMemo(
+    () => (nuclear ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
+    [nuclear],
+  );
+  const earthquakeMarkers = useMemo(
+    () => (earthquakes ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
+    [earthquakes],
+  );
 
   return (
     <View style={styles.root}>
       <MapView
-        ref={mapRef}
         style={StyleSheet.absoluteFillObject}
-        provider={PROVIDER_GOOGLE}
-        mapType="hybrid"
-        initialRegion={{
-          latitude: 20,
-          longitude: 0,
-          latitudeDelta: 100,
-          longitudeDelta: 100,
-        }}
-        onRegionChange={(region) =>
-          setCamera(region.latitude, region.longitude, 2)
-        }
+        mapStyle={OSM_RASTER_STYLE}
+        logoEnabled={false}
+        attributionEnabled
+        onRegionDidChange={onRegionDidChange}
+        regionDidChangeDebounceTime={250}
+        onDidFinishLoadingMap={() => setMapFailed(false)}
+        onDidFailLoadingMap={() => setMapFailed(true)}
       >
-        {/* Conflict events layer */}
-        {mapLayers.conflicts && conflicts?.map((ev) => (
-          <Marker
+        <Camera defaultSettings={{ centerCoordinate: INITIAL_CENTER, zoomLevel: 1.3 }} />
+
+        {conflictsEnabled && conflictMarkers.map((ev) => (
+          <PointAnnotation
             key={ev.id}
-            coordinate={{ latitude: ev.lat, longitude: ev.lon }}
+            id={`conflict-${ev.id}`}
+            coordinate={[ev.lon, ev.lat]}
             title={ev.eventType}
-            description={ev.description}
-            pinColor={COLORS.threatCritical}
-            onPress={() => handleMarkerPress()}
+            snippet={ev.description}
           >
             <View style={[markerStyles.dot, { backgroundColor: COLORS.threatCritical }]} />
-          </Marker>
+          </PointAnnotation>
         ))}
 
-        {/* Hotspots layer */}
-        {mapLayers.hotspots && hotspots?.map((h) => (
-          <Marker
+        {hotspotsEnabled && hotspotMarkers.map((h) => (
+          <PointAnnotation
             key={h.id}
-            coordinate={{ latitude: h.lat, longitude: h.lon }}
+            id={`hotspot-${h.id}`}
+            coordinate={[h.lon, h.lat]}
             title={h.name}
-            description={h.description ?? h.subtext}
+            snippet={h.description ?? h.subtext}
           >
             <View style={markerStyles.hotspot}>
               <Text style={markerStyles.hotspotText}>!</Text>
             </View>
-          </Marker>
+          </PointAnnotation>
         ))}
 
-        {/* Military bases layer */}
-        {mapLayers.bases && bases?.map((b) => (
-          <Marker
+        {basesEnabled && baseMarkers.map((b) => (
+          <PointAnnotation
             key={b.id}
-            coordinate={{ latitude: b.lat, longitude: b.lon }}
+            id={`base-${b.id}`}
+            coordinate={[b.lon, b.lat]}
             title={b.name}
-            description={b.country}
+            snippet={b.country}
           >
             <View style={[markerStyles.dot, { backgroundColor: COLORS.accentBlue }]} />
-          </Marker>
+          </PointAnnotation>
         ))}
 
-        {/* Nuclear facilities layer */}
-        {mapLayers.nuclear && nuclear?.map((n) => (
-          <Marker
+        {nuclearEnabled && nuclearMarkers.map((n) => (
+          <PointAnnotation
             key={n.id}
-            coordinate={{ latitude: n.lat, longitude: n.lon }}
+            id={`nuclear-${n.id}`}
+            coordinate={[n.lon, n.lat]}
             title={n.name}
-            description={`${n.country} · ${n.type}`}
+            snippet={`${n.country} · ${n.type}`}
           >
-            <View style={[markerStyles.dot, { backgroundColor: '#a855f7', width: 10, height: 10, borderRadius: 5 }]} />
-          </Marker>
+            <View style={markerStyles.nuclearDot} />
+          </PointAnnotation>
         ))}
 
-        {/* Earthquakes layer */}
-        {mapLayers.natural && earthquakes?.map((eq) => (
-          <Circle
+        {earthquakesEnabled && earthquakeMarkers.map((eq) => (
+          <PointAnnotation
             key={eq.id}
-            center={{ latitude: eq.lat, longitude: eq.lon }}
-            radius={eq.magnitude * 50_000}
-            strokeColor={COLORS.accentYellow + '80'}
-            fillColor={COLORS.accentYellow + '25'}
-          />
+            id={`earthquake-${eq.id}`}
+            coordinate={[eq.lon, eq.lat]}
+            title={eq.location}
+            snippet={`M${eq.magnitude.toFixed(1)} · depth ${eq.depth.toFixed(0)}km`}
+          >
+            <View
+              style={[
+                markerStyles.earthquakeDot,
+                {
+                  width: markerSize(eq.magnitude),
+                  height: markerSize(eq.magnitude),
+                  borderRadius: markerSize(eq.magnitude) / 2,
+                },
+              ]}
+            />
+          </PointAnnotation>
         ))}
       </MapView>
 
-      {/* Layer toggle FAB */}
+      {mapFailed && (
+        <View style={[styles.mapNotice, { top: insets.top + 8 }]}>
+          <Text style={styles.mapNoticeText}>
+            Map tiles failed to load. Check internet and try again.
+          </Text>
+        </View>
+      )}
+
       <TouchableOpacity
         style={[styles.fab, { bottom: insets.bottom + 16 }]}
         onPress={() => setLayerOpen(true)}
@@ -284,8 +294,6 @@ export default function MapScreen() {
     </View>
   );
 }
-
-// ── Styles ─────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -304,6 +312,22 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: TYPOGRAPHY.sm,
     fontWeight: TYPOGRAPHY.medium,
+  },
+  mapNotice: {
+    position: 'absolute',
+    left: SPACING.base,
+    right: SPACING.base,
+    backgroundColor: COLORS.bgSecondary,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: SPACING.base,
+    paddingVertical: SPACING.sm,
+  },
+  mapNoticeText: {
+    color: COLORS.textSecondary,
+    fontSize: TYPOGRAPHY.xs,
+    textAlign: 'center',
   },
 });
 
@@ -328,7 +352,18 @@ const markerStyles = StyleSheet.create({
   hotspotText: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: 'bold',
+    fontWeight: '700',
+  },
+  nuclearDot: {
+    backgroundColor: '#a855f7',
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+  earthquakeDot: {
+    backgroundColor: COLORS.accentYellow + '66',
+    borderWidth: 1,
+    borderColor: COLORS.accentYellow,
   },
 });
 
@@ -378,10 +413,17 @@ const layerStyles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
   },
-  label: {
+  labelWrap: {
     flex: 1,
+  },
+  label: {
     fontSize: TYPOGRAPHY.base,
     color: COLORS.textPrimary,
+  },
+  meta: {
+    fontSize: TYPOGRAPHY.xs,
+    color: COLORS.textDim,
+    marginTop: 1,
   },
   closeBtn: {
     padding: SPACING.base,

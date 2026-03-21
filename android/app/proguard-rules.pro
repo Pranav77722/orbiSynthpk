@@ -1,28 +1,29 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/android-sdk/tools/proguard/proguard-android.txt
-
-# React Native
 -keep class com.facebook.react.** { *; }
 -keep class com.facebook.hermes.** { *; }
 -keep class com.facebook.jni.** { *; }
 -dontwarn com.facebook.**
 
-# react-native-mmkv (JSI native module)
 -keep class com.tencent.mmkv.** { *; }
 -dontwarn com.tencent.mmkv.**
 
-# react-native-maps
+-keep class com.mapbox.** { *; }
+-keep class org.maplibre.** { *; }
+-dontwarn org.maplibre.**
+
 -keep class com.google.android.gms.maps.** { *; }
 -keep class com.airbnb.android.react.maps.** { *; }
 
-# OkHttp (used by Axios/fetch)
 -keep class okhttp3.** { *; }
 -keep interface okhttp3.** { *; }
 -dontwarn okhttp3.**
 -dontwarn okio.**
 
-# Keep JS names for React Native
+-keep class com.swmansion.reanimated.** { *; }
+-keep class com.swmansion.gesturehandler.** { *; }
+-dontwarn com.swmansion.reanimated.**
+-keep class io.invertase.notifee.** { *; }
+-dontwarn io.invertase.notifee.**
+
 -keepattributes *Annotation*
 -keepclassmembers class * {
     @com.facebook.react.uimanager.annotations.ReactProp <methods>;

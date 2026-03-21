@@ -7,11 +7,13 @@ import React from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
 } from 'react-native';
+import LinearGradient from 'react-native-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { COLORS, TYPOGRAPHY, SPACING, RADIUS } from '@/theme';
+import { colors, typography, spacing } from '@/theme';
 import { useSettingsStore } from '@/store/settingsStore';
-import { getVariantTheme } from '@/theme/variant';
-import { VARIANT_META } from '@/config/variants';
+import { useVariantTheme } from '@/theme/variant';
+import { getVariantConfig } from '@/config/variants';
+import { LiveIndicator } from './LiveIndicator';
 
 interface ScreenHeaderProps {
   title?: string;
@@ -30,96 +32,100 @@ export function ScreenHeader({
 }: ScreenHeaderProps) {
   const insets  = useSafeAreaInsets();
   const variant = useSettingsStore((s) => s.variant);
-  const theme   = getVariantTheme(variant);
-  const meta    = VARIANT_META[variant];
-
-  const displayTitle = title ?? meta.label;
+  const theme   = useVariantTheme(variant);
+  const variantConfig = getVariantConfig(variant);
+  const displayTitle = title ?? variantConfig.displayName;
+  const displayEmoji = variantConfig.emoji;
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top + SPACING.sm }]}>
-      <View style={styles.left}>
-        <Text style={[styles.title, { color: theme.accent }]} numberOfLines={1}>
-          {displayTitle}
-        </Text>
-        {subtitle && (
-          <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
-        )}
-      </View>
-      <View style={styles.right}>
-        {showLiveIndicator && (
-          <View style={styles.liveIndicator}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
+    <View style={[styles.wrap, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={styles.container}>
+        <View style={styles.left}>
+          <Text style={styles.variantEmoji}>{displayEmoji}</Text>
+          <View style={styles.titleBlock}>
+            <Text style={[styles.title, { color: theme.accent }]} numberOfLines={1}>
+              {displayTitle}
+            </Text>
+            <View style={[styles.titleUnderline, { backgroundColor: theme.accent }]} />
+            {subtitle && (
+              <Text style={styles.subtitle} numberOfLines={1}>{subtitle}</Text>
+            )}
           </View>
-        )}
-        {onSearchPress && (
-          <TouchableOpacity onPress={onSearchPress} style={styles.iconButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.searchIcon}>🔍</Text>
-          </TouchableOpacity>
-        )}
-        {right}
+        </View>
+        <View style={styles.right}>
+          {showLiveIndicator && <LiveIndicator />}
+          {onSearchPress && (
+            <TouchableOpacity onPress={onSearchPress} style={styles.iconButton} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.searchIcon}>🔍</Text>
+            </TouchableOpacity>
+          )}
+          {right}
+        </View>
       </View>
+      <LinearGradient
+        colors={['rgba(15,244,198,0.12)', 'rgba(15,244,198,0)', 'rgba(15,244,198,0.04)']}
+        start={{ x: 0, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={styles.bottomGlow}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrap: {
+    backgroundColor: colors.void,
+  },
   container: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: SPACING.base,
-    paddingBottom: SPACING.md,
-    backgroundColor: COLORS.bgSecondary,
+    minHeight: 56,
+    paddingHorizontal: spacing.lg,
+    paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.ash,
   },
   left: {
     flex: 1,
-    marginRight: SPACING.sm,
+    marginRight: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  variantEmoji: {
+    fontSize: 24,
+  },
+  titleBlock: {
+    flexShrink: 1,
   },
   title: {
-    fontSize: TYPOGRAPHY.xl,
-    fontWeight: TYPOGRAPHY.bold,
-    letterSpacing: 0.5,
+    ...typography.displayL,
   },
   subtitle: {
-    fontSize: TYPOGRAPHY.xs,
-    color: COLORS.textDim,
+    ...typography.micro,
+    color: colors.textMuted,
     marginTop: 2,
+  },
+  titleUnderline: {
+    marginTop: 2,
+    height: 2,
+    width: 26,
+    borderRadius: 999,
   },
   right: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
-  },
-  liveIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.bgTertiary,
-    borderRadius: RADIUS.full,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 3,
-    gap: 4,
-    borderWidth: 1,
-    borderColor: COLORS.accentGreen + '50',
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.accentGreen,
-  },
-  liveText: {
-    fontSize: TYPOGRAPHY.xs,
-    fontWeight: TYPOGRAPHY.bold,
-    color: COLORS.accentGreen,
-    letterSpacing: 0.5,
+    gap: spacing.xs,
   },
   iconButton: {
-    padding: SPACING.xs,
+    padding: spacing.xs,
   },
   searchIcon: {
-    fontSize: 16,
+    fontSize: 20,
+    color: colors.textSecondary,
+  },
+  bottomGlow: {
+    height: 1,
   },
 });

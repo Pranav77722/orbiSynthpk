@@ -5,6 +5,8 @@
 
 import type { AppVariant } from '@/types';
 import { COLORS } from './tokens';
+import { getVariantConfig } from '@/config/variants';
+import { useAppTheme } from './ThemeContext';
 
 export interface VariantTheme {
   accent: string;
@@ -12,13 +14,21 @@ export interface VariantTheme {
   headerBg: string;
 }
 
-const VARIANT_THEMES: Record<AppVariant, VariantTheme> = {
-  full:    { accent: COLORS.accentPrimary, tabBarActive: COLORS.accentPrimary, headerBg: COLORS.bgSecondary },
-  tech:    { accent: COLORS.accentBlue,   tabBarActive: COLORS.accentBlue,   headerBg: COLORS.bgSecondary },
-  finance: { accent: COLORS.accentGreen,  tabBarActive: COLORS.accentGreen,  headerBg: COLORS.bgSecondary },
-  happy:   { accent: COLORS.accentPurple, tabBarActive: COLORS.accentPurple, headerBg: COLORS.bgSecondary },
-};
-
 export function getVariantTheme(variant: AppVariant): VariantTheme {
-  return VARIANT_THEMES[variant];
+  const accent = getVariantConfig(variant).accentColor;
+  return {
+    accent,
+    tabBarActive: accent,
+    headerBg: COLORS.bgPrimary,
+  };
+}
+
+export function useVariantTheme(variant: AppVariant): VariantTheme {
+  const { accentColor } = useAppTheme();
+  const fallback = getVariantTheme(variant);
+  return {
+    ...fallback,
+    accent: accentColor || fallback.accent,
+    tabBarActive: accentColor || fallback.tabBarActive,
+  };
 }

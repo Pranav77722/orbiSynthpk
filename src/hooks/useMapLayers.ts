@@ -27,7 +27,7 @@ export const mapKeys = {
   earthquakes:() => ['map', 'earthquakes'] as const,
 };
 
-function useLayerEnabled(layer: keyof MapLayers): boolean {
+export function useLayerEnabled(layer: keyof MapLayers): boolean {
   const storeLayers = useSettingsStore((s) => s.mapLayers);
   const overrides   = useMapStore((s) => s.layerOverrides);
   return Boolean(overrides[layer] ?? storeLayers[layer] ?? false);

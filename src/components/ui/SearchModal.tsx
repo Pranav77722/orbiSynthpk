@@ -16,7 +16,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import {
   Modal, View, TextInput, FlatList, Text, TouchableOpacity,
-  StyleSheet, KeyboardAvoidingView, Platform, StatusBar,
+  StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NavigationProp } from '@react-navigation/native';
@@ -49,7 +49,9 @@ export function SearchModal({ visible, onClose }: SearchModalProps) {
 
   const results: SearchResult[] = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (q.length < 2) return [];
+    if (q.length < 2) {
+      return [];
+    }
 
     const countryResults: SearchResult[] = searchCountries(q)
       .slice(0, 5)

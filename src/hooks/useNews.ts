@@ -4,8 +4,8 @@
  * and background refresh — replacing the web app's RefreshScheduler.
  */
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { fetchAllNews, fetchFeedDigest } from '@/services/news/newsService';
+import { useQuery } from '@tanstack/react-query';
+import { fetchAllNews } from '@/services/news/newsService';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useNewsStore } from '@/store/newsStore';
 import { QUERY_CACHE_TTL, REFRESH_INTERVALS } from '@/config';
@@ -27,12 +27,14 @@ export const newsKeys = {
  */
 export function useNewsDigest() {
   const variant       = useSettingsStore((s) => s.variant);
+  const feedCategories = useSettingsStore((s) => s.variantConfig.feedCategories);
   const language      = useSettingsStore((s) => s.language);
   const setCached     = useNewsStore((s) => s.setCachedItems);
   const setRefreshed  = useNewsStore((s) => s.setLastRefreshed);
+  const variantFeedKey = feedCategories.join(',');
 
   return useQuery({
-    queryKey: newsKeys.digest(variant, language),
+    queryKey: [...newsKeys.digest(variant, language), variantFeedKey],
     queryFn:  async () => {
       const result = await fetchAllNews(variant, language);
       setCached(result.items);
@@ -51,10 +53,12 @@ export function useNewsDigest() {
  */
 export function useCategoryNews(category: string) {
   const variant  = useSettingsStore((s) => s.variant);
+  const feedCategories = useSettingsStore((s) => s.variantConfig.feedCategories);
   const language = useSettingsStore((s) => s.language);
+  const variantFeedKey = feedCategories.join(',');
 
   const digest = useQuery({
-    queryKey: newsKeys.digest(variant, language),
+    queryKey: [...newsKeys.digest(variant, language), variantFeedKey],
     queryFn:  () => fetchAllNews(variant, language),
     staleTime: QUERY_CACHE_TTL.news,
     refetchInterval: REFRESH_INTERVALS.news,

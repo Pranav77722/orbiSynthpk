@@ -9,7 +9,7 @@
  * Drill-down: FeedScreen → NewsDetail (web link opened in WebView)
  */
 
-import React, { useCallback, useState, useRef } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View, StyleSheet, FlatList, Text, TouchableOpacity,
   RefreshControl, StatusBar, ActivityIndicator,
@@ -18,10 +18,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import { COLORS, SPACING, TYPOGRAPHY, RADIUS } from '@/theme';
+import { COLORS, SPACING, TYPOGRAPHY, RADIUS, colors, spacing, typography } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
+import { SectionHeader } from '@/components/ui/SectionHeader';
 import { NewsCard } from '@/components/cards/NewsCard';
 import { useCategoryNews } from '@/hooks/useNews';
+import { ApiKeyBanner } from '@/components/ui/ApiKeyBanner';
 
 import type { FeedStackParamList } from '@/navigation/RootNavigator';
 import type { NewsItem } from '@/types';
@@ -71,10 +73,14 @@ export default function FeedScreen() {
 
   const keyExtractor = useCallback((item: NewsItem) => item.link, []);
 
+  const alertsCount = items.filter((item) => item.isAlert || item.threat?.level === 'critical').length;
+  const categoryMeta = CATEGORIES.find((c) => c.key === category);
+
   return (
     <View style={[styles.root]}>
       <StatusBar barStyle="light-content" backgroundColor={COLORS.bgSecondary} />
       <ScreenHeader title="Feed" showLiveIndicator />
+      <ApiKeyBanner />
 
       {/* Category tabs — horizontally scrollable */}
       <View style={styles.tabsWrapper}>
@@ -97,6 +103,15 @@ export default function FeedScreen() {
         />
       </View>
 
+      <View style={styles.summaryWrap}>
+        <SectionHeader
+          title={categoryMeta ? `${categoryMeta.label} stream` : 'Live stream'}
+          count={items.length}
+          accentColor={colors.plasma}
+          right={alertsCount > 0 ? <Text style={styles.alertChip}>⚡ {alertsCount}</Text> : null}
+        />
+      </View>
+
       {/* News feed */}
       {isLoading && items.length === 0 ? (
         <View style={styles.loadingCenter}>
@@ -111,7 +126,7 @@ export default function FeedScreen() {
           data={items}
           keyExtractor={keyExtractor}
           renderItem={renderItem}
-          contentContainerStyle={{ paddingTop: SPACING.sm, paddingBottom: insets.bottom + 16 }}
+          contentContainerStyle={{ paddingTop: SPACING.xs, paddingBottom: insets.bottom + 16 }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -142,33 +157,48 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.bgPrimary,
   },
   tabsWrapper: {
-    backgroundColor: COLORS.bgSecondary,
+    backgroundColor: colors.obsidian,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: colors.ash,
   },
   tabsContent: {
     paddingHorizontal: SPACING.sm,
-    paddingVertical: SPACING.sm,
+    paddingVertical: spacing.sm,
     gap: SPACING.xs,
   },
   tab: {
     paddingHorizontal: SPACING.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: RADIUS.full,
-    backgroundColor: COLORS.bgTertiary,
+    backgroundColor: colors.graphite,
     marginRight: SPACING.xs,
+    borderWidth: 1,
+    borderColor: colors.ash,
   },
   tabActive: {
-    backgroundColor: COLORS.accentPrimary,
+    backgroundColor: colors.plasmaFaint,
+    borderColor: colors.plasmaMid,
   },
   tabText: {
-    fontSize: TYPOGRAPHY.xs,
-    color: COLORS.textDim,
-    fontWeight: TYPOGRAPHY.medium,
+    ...typography.labelS,
+    color: colors.textMuted,
   },
   tabTextActive: {
-    color: '#fff',
-    fontWeight: TYPOGRAPHY.semibold,
+    color: colors.plasma,
+  },
+  summaryWrap: {
+    marginTop: spacing.xs,
+    marginBottom: spacing.xs,
+  },
+  alertChip: {
+    ...typography.labelS,
+    color: colors.critical,
+    backgroundColor: colors.criticalFaint,
+    borderWidth: 1,
+    borderColor: colors.criticalMid,
+    borderRadius: 999,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
   },
   loadingCenter: {
     flex: 1,
