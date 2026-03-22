@@ -44,7 +44,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    backgroundColor: COLORS.accentPrimary,
+    backgroundColor: COLORS.bgSecondary,
+    borderBottomWidth: 1,
+    borderBottomColor: `${COLORS.threatCritical}99`,
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingHorizontal: SPACING.base,
@@ -61,7 +63,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#fff',
+    backgroundColor: COLORS.threatCritical,
     marginTop: 5,
     // Pulse animation could be added here with Animated.loop
   },
@@ -71,19 +73,19 @@ const styles = StyleSheet.create({
   label: {
     fontSize: TYPOGRAPHY.xs,
     fontWeight: TYPOGRAPHY.bold,
-    color: 'rgba(255,255,255,0.8)',
+    color: COLORS.threatCritical,
     letterSpacing: 1,
     marginBottom: 2,
   },
   title: {
     fontSize: TYPOGRAPHY.sm,
     fontWeight: TYPOGRAPHY.semibold,
-    color: '#fff',
+    color: COLORS.textPrimary,
     lineHeight: TYPOGRAPHY.sm * TYPOGRAPHY.normal,
   },
   source: {
     fontSize: TYPOGRAPHY.xs,
-    color: 'rgba(255,255,255,0.7)',
+    color: COLORS.textSecondary,
     marginTop: 2,
   },
   dismiss: {
@@ -91,7 +93,7 @@ const styles = StyleSheet.create({
     paddingTop: 2,
   },
   dismissText: {
-    color: 'rgba(255,255,255,0.8)',
+    color: COLORS.textSecondary,
     fontSize: TYPOGRAPHY.md,
     fontWeight: TYPOGRAPHY.medium,
   },

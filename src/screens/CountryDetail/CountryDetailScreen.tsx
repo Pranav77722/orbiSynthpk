@@ -24,8 +24,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
-import type { RouteProp, NavigationProp } from '@react-navigation/native';
+import type { CompositeNavigationProp, RouteProp } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import {
   COLORS, SPACING, TYPOGRAPHY,
@@ -40,10 +42,32 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { SignalChip as SignalPill } from '@/components/ui/SignalChip';
 
 import type { NewsItem } from '@/types';
+import type {
+  CountriesStackParamList,
+  FeedStackParamList,
+  HomeStackParamList,
+  IntelligenceStackParamList,
+  MapStackParamList,
+  RootStackParamList,
+  TabParamList,
+} from '@/navigation/RootNavigator';
 
 // CountryDetailScreen lives in multiple stacks; only type the routes it actually pushes
 type Route = RouteProp<{ CountryDetail: { countryCode: string } }, 'CountryDetail'>;
-type Nav   = NavigationProp<{ NewsDetail: { link: string; title: string } }>;
+type LocalCountryNav =
+  | NativeStackNavigationProp<HomeStackParamList>
+  | NativeStackNavigationProp<MapStackParamList>
+  | NativeStackNavigationProp<CountriesStackParamList>
+  | NativeStackNavigationProp<IntelligenceStackParamList>
+  | NativeStackNavigationProp<FeedStackParamList>;
+
+type Nav = CompositeNavigationProp<
+  LocalCountryNav,
+  CompositeNavigationProp<
+    BottomTabNavigationProp<TabParamList>,
+    NativeStackNavigationProp<RootStackParamList>
+  >
+>;
 
 // ── Instability level color ─────────────────────────────────────────────────
 
@@ -187,7 +211,11 @@ export default function CountryDetailScreen() {
     : [];
 
   const onPressNews = useCallback((item: NewsItem) => {
-    nav.navigate('NewsDetail', { link: item.link, title: item.title });
+    nav.navigate('NewsDetail', {
+      link: item.link,
+      title: item.title,
+      source: item.source,
+    });
   }, [nav]);
 
   return (

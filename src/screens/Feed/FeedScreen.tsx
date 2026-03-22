@@ -16,7 +16,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { COLORS, SPACING, TYPOGRAPHY, RADIUS, colors, spacing, typography } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -25,11 +27,21 @@ import { NewsCard } from '@/components/cards/NewsCard';
 import { useCategoryNews } from '@/hooks/useNews';
 import { ApiKeyBanner } from '@/components/ui/ApiKeyBanner';
 
-import type { FeedStackParamList } from '@/navigation/RootNavigator';
+import type {
+  FeedStackParamList,
+  RootStackParamList,
+  TabParamList,
+} from '@/navigation/RootNavigator';
 import type { NewsItem } from '@/types';
 import type { FeedCategory } from '@/store/newsStore';
 
-type FeedNavProp = NativeStackNavigationProp<FeedStackParamList>;
+type FeedNavProp = CompositeNavigationProp<
+  NativeStackNavigationProp<FeedStackParamList>,
+  CompositeNavigationProp<
+    BottomTabNavigationProp<TabParamList>,
+    NativeStackNavigationProp<RootStackParamList>
+  >
+>;
 
 // ── Category tabs ──────────────────────────────────────────────────────────
 
@@ -64,7 +76,11 @@ export default function FeedScreen() {
   }, [refetch]);
 
   const onPressItem = useCallback((item: NewsItem) => {
-    navigation.navigate('NewsDetail', { link: item.link, title: item.title });
+    navigation.navigate('NewsDetail', {
+      link: item.link,
+      title: item.title,
+      source: item.source,
+    });
   }, [navigation]);
 
   const renderItem = useCallback(({ item }: { item: NewsItem }) => (

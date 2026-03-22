@@ -5,6 +5,7 @@ import type { NewsItem } from '@/types';
 import { GlassCard, type CardSeverity } from './GlassCard';
 import { ThreatBadge, type ThreatBadgeLevel } from './ThreatBadge';
 import { SourceLabel } from './SourceLabel';
+import { formatRelativeTime } from '@/utils/timeUtils';
 
 interface ArticleCardProps {
   item: NewsItem;
@@ -39,19 +40,6 @@ function toBadgeLevel(item: NewsItem): ThreatBadgeLevel | null {
   return null;
 }
 
-function timeAgo(isoDate: string): string {
-  const diffMs = Date.now() - new Date(isoDate).getTime();
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours}h`;
-  }
-  return `${Math.floor(hours / 24)}d`;
-}
-
 export function ArticleCard({ item, onPress }: ArticleCardProps) {
   const severity = toSeverity(item);
   const badgeLevel = toBadgeLevel(item);
@@ -61,7 +49,7 @@ export function ArticleCard({ item, onPress }: ArticleCardProps) {
       <TouchableOpacity onPress={() => onPress(item)} activeOpacity={0.92} style={styles.inner}>
         <View style={styles.topRow}>
           <SourceLabel source={item.source} tier={item.tier} />
-          <Text style={styles.time}>{timeAgo(item.pubDate)}</Text>
+          <Text style={styles.time}>{formatRelativeTime(item.pubDate)}</Text>
         </View>
         <Text style={styles.title} numberOfLines={3}>
           {item.title}

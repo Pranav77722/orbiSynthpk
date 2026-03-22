@@ -19,21 +19,24 @@ import {
   StyleSheet, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { NavigationProp } from '@react-navigation/native';
+import type { CompositeNavigationProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { COLORS, SPACING, TYPOGRAPHY, RADIUS } from '@/theme';
 import { searchCountries } from '@/services/country/countryService';
 import { useNewsStore } from '@/store/newsStore';
+import type { HomeStackParamList, RootStackParamList } from '@/navigation/RootNavigator';
 
-type SearchNav = NavigationProp<{
-  CountryDetail: { countryCode: string };
-  NewsDetail:    { link: string; title: string };
-}>;
+type SearchNav = CompositeNavigationProp<
+  NativeStackNavigationProp<HomeStackParamList>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 interface SearchResult {
   type: 'country' | 'news';
   id: string;
   title: string;
+  source?: string;
   subtitle?: string;
 }
 
@@ -64,6 +67,7 @@ export function SearchModal({ visible, onClose }: SearchModalProps) {
         type: 'news' as const,
         id: n.link,
         title: n.title,
+        source: n.source,
         subtitle: n.source,
       }));
 
@@ -76,7 +80,11 @@ export function SearchModal({ visible, onClose }: SearchModalProps) {
     if (result.type === 'country') {
       navigation.navigate('CountryDetail', { countryCode: result.id });
     } else {
-      navigation.navigate('NewsDetail', { link: result.id, title: result.title });
+      navigation.navigate('NewsDetail', {
+        link: result.id,
+        title: result.title,
+        source: result.source,
+      });
     }
   }, [navigation, onClose]);
 

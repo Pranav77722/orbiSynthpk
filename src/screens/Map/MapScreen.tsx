@@ -86,11 +86,12 @@ function LayerPanel({ visible, onClose }: { visible: boolean; onClose: () => voi
   const setLayer   = useSettingsStore((s) => s.setMapLayer);
   const variant    = useSettingsStore((s) => s.variant);
   const grouped    = getGroupedLayersForVariant(variant);
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={layerStyles.backdrop}>
-        <View style={layerStyles.panel}>
+        <View style={[layerStyles.panel, { paddingBottom: Math.max(insets.bottom, SPACING.base) }]}>
           <Text style={layerStyles.heading}>Map Layers</Text>
           <ScrollView showsVerticalScrollIndicator={false}>
             {grouped.map(({ group, label, items }) => (
@@ -195,7 +196,10 @@ export default function MapScreen() {
         style={StyleSheet.absoluteFillObject}
         mapStyle={OSM_RASTER_STYLE}
         logoEnabled={false}
-        attributionEnabled
+        attributionEnabled={false}
+        compassEnabled
+        compassViewPosition={3}
+        compassViewMargins={{ x: 16, y: insets.bottom + 88 }}
         onRegionDidChange={onRegionDidChange}
         regionDidChangeDebounceTime={250}
         onDidFinishLoadingMap={() => setMapFailed(false)}

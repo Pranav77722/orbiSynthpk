@@ -28,7 +28,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
 import { COLORS, SPACING, colors, spacing, typography, radius } from '@/theme';
 import { ScreenHeader } from '@/components/ui/ScreenHeader';
@@ -49,10 +51,20 @@ import { useEquities, useCrypto } from '@/hooks/useMarket';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useNewsStore } from '@/store/newsStore';
 
-import type { HomeStackParamList } from '@/navigation/RootNavigator';
+import type {
+  HomeStackParamList,
+  RootStackParamList,
+  TabParamList,
+} from '@/navigation/RootNavigator';
 import type { NewsItem } from '@/types';
 
-type HomeNavProp = NativeStackNavigationProp<HomeStackParamList>;
+type HomeNavProp = CompositeNavigationProp<
+  NativeStackNavigationProp<HomeStackParamList>,
+  CompositeNavigationProp<
+    BottomTabNavigationProp<TabParamList>,
+    NativeStackNavigationProp<RootStackParamList>
+  >
+>;
 
 export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
@@ -87,7 +99,11 @@ export default function HomeScreen() {
   }, [refetchNews, refetchRisk]);
 
   const onPressNews = useCallback((item: NewsItem) => {
-    navigation.navigate('NewsDetail', { link: item.link, title: item.title });
+    navigation.navigate('NewsDetail', {
+      link: item.link,
+      title: item.title,
+      source: item.source,
+    });
   }, [navigation]);
 
   const onPressCountry = useCallback((code: string) => {

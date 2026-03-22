@@ -8,25 +8,13 @@ import { View, Text, StyleSheet } from 'react-native';
 import { COLORS, TYPOGRAPHY, SPACING, RADIUS } from '@/theme';
 import { ArticleCard } from '@/components/ui/ArticleCard';
 import type { NewsItem } from '@/types';
+import { formatRelativeTime } from '@/utils/timeUtils';
 
 interface NewsCardProps {
   item: NewsItem;
   onPress: (item: NewsItem) => void;
   showSource?: boolean;
   compact?: boolean;
-}
-
-function timeAgo(isoDate: string): string {
-  const diffMs = Date.now() - new Date(isoDate).getTime();
-  const minutes = Math.floor(diffMs / 60_000);
-  if (minutes < 60) {
-    return `${minutes}m`;
-  }
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) {
-    return `${hours}h`;
-  }
-  return `${Math.floor(hours / 24)}d`;
 }
 
 function NewsCardComponent({ item, onPress, showSource = true, compact = false }: NewsCardProps) {
@@ -44,7 +32,7 @@ function NewsCardComponent({ item, onPress, showSource = true, compact = false }
             {item.locationName ? ` · ${item.locationName}` : ''}
           </Text>
         ) : null}
-        <Text style={styles.time}>{timeAgo(item.pubDate)}</Text>
+        <Text style={styles.time}>{formatRelativeTime(item.pubDate)}</Text>
       </View>
       <View style={styles.separator} />
     </View>
