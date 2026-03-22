@@ -49,14 +49,24 @@ This README is aligned to the **current mobile codebase** (release `v1.0.0`) and
 | P1 | 🟡 PARTIAL | Add React Navigation linking config for `orbisynth://...`. | Makes existing Android deep-link intent filter functional end-to-end. |
 | P1 | 🟡 PARTIAL | Wire push notifications/background-fetch runtime (`@notifee/react-native`, `react-native-background-fetch`). | Enables real breaking-alert delivery and background updates. |
 | P1 | 🟡 PARTIAL | Replace fixed MMKV encryption key with Android Keystore-derived key. | Required for production-grade secret storage hardening. |
+| P1 | 🟡 PARTIAL | Implement regional preset camera shortcuts (8 presets already defined in `src/data/regionPresets.ts`) in `MapScreen`. | Converts existing data/config into a high-value map UX feature quickly. |
 | P2 | 🟡 PARTIAL | Replace placeholder intelligence panels (`"Panel coming next in migration"` / weather placeholder) with real panels or hide by variant. | Removes incomplete UX and increases trust in panel system. |
 | P2 | 🟡 PARTIAL | Wire stored toggles that are not fully consumed (`enableBreakingNewsAlerts`, `showPropagandaRiskBadges`, `enableSatelliteMap`, `enableMarketData`). | Aligns settings behavior with user expectations. |
 | P2 | 🟡 PARTIAL | Persist anomaly detector state across app restarts (currently in-memory buckets). | Preserves statistical baselines and reduces false resets. |
 | P2 | 🟡 PARTIAL | Surface focal-point/military-surge/proximity-correlation outputs in UI cards/panels. | Activates already-written analysis logic for users. |
 | P2 | 🟡 PARTIAL | Implement or remove `liveVideo` panel references from variant configs. | Cleans configuration/runtime mismatch. |
-| P3 | 🟡 PARTIAL | Expand feed source model/tiering metadata usage across UI + services. | Improves source quality transparency and analyst context. |
+| P2 | 🟡 PARTIAL | Expand feed source model/tiering metadata usage across UI + services. | Improves source quality transparency and analyst context. |
 | P3 | 🟡 PARTIAL | Add automated tests (unit/integration/e2e) beyond current minimal baseline. | Improves release safety and regression control. |
 | P3 | 🟡 PARTIAL | Complete release hardening (final signing config, key restrictions, optional crash reporting init). | Needed for robust production distribution. |
+
+### Scope Clarification (What this backlog intentionally excludes)
+
+These TODOs are restricted to features that are realistically implementable within this mobile Orbisynth repository (React Native app + existing WorldMonitor APIs).  
+Out-of-scope items from broader parity audits are intentionally excluded from this list, including:
+
+- backend-only capabilities requiring new server ingestion pipelines not present here;
+- web/desktop-only UI architecture expectations (e.g., original panel-grid/Tauri/PWA behavior);
+- hardware/data integrations that require external proprietary feeds or infra not currently connected to this app.
 
 ---
 
