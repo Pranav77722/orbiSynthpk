@@ -17,32 +17,35 @@ export const marketKeys = {
   crypto:      () => ['market', 'crypto'] as const,
 };
 
-export function useEquities() {
+export function useEquities(enabled = true) {
   return useQuery({
     queryKey: marketKeys.equities(),
     queryFn:  fetchEquities,
     staleTime: QUERY_CACHE_TTL.market,
     refetchInterval: REFRESH_INTERVALS.market,
     retry: 2,
+    enabled,
   });
 }
 
-export function useCommodities() {
+export function useCommodities(enabled = true) {
   return useQuery({
     queryKey: marketKeys.commodities(),
     queryFn:  fetchCommodities,
     staleTime: QUERY_CACHE_TTL.market,
     refetchInterval: REFRESH_INTERVALS.market,
     retry: 2,
+    enabled,
   });
 }
 
-export function useCrypto() {
+export function useCrypto(enabled = true) {
   return useQuery({
     queryKey: marketKeys.crypto(),
     queryFn:  fetchCrypto,
     staleTime: QUERY_CACHE_TTL.market,
     refetchInterval: REFRESH_INTERVALS.market,
     retry: 2,
+    enabled,
   });
 }

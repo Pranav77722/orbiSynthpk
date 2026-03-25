@@ -70,6 +70,7 @@ export default function HomeScreen() {
   const navigation = useNavigation<HomeNavProp>();
   const insets     = useSafeAreaInsets();
   const variant    = useSettingsStore((s) => s.variant);
+  const enableMarketData = useSettingsStore((s) => s.enableMarketData);
 
   const [breakingDismissed, setBreakingDismissed] = useState(false);
   const [searchVisible, setSearchVisible]         = useState(false);
@@ -79,8 +80,8 @@ export default function HomeScreen() {
   const { data: newsData, isLoading: newsLoading, isError: newsError, refetch: refetchNews } = useNewsDigest();
   const { items: breakingItems } = useBreakingNews();
   const { data: riskData, isLoading: riskLoading, refetch: refetchRisk } = useStrategicRisks();
-  const { data: equities, isLoading: equitiesLoading } = useEquities();
-  const { data: crypto, isLoading: cryptoLoading } = useCrypto();
+  const { data: equities, isLoading: equitiesLoading } = useEquities(enableMarketData);
+  const { data: crypto, isLoading: cryptoLoading } = useCrypto(enableMarketData);
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -225,7 +226,7 @@ export default function HomeScreen() {
         )}
 
         {/* ── Markets ──────────────────────────────────────────── */}
-        {(variant === 'full' || variant === 'finance') && (
+        {enableMarketData && (variant === 'full' || variant === 'finance') && (
           <Card
             title="Markets"
             subtitle="Equities + crypto momentum"

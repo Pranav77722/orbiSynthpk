@@ -71,6 +71,10 @@ export interface NewsItem {
   happyCategory?: HappyContentCategory;
   _stale?: boolean;
   _staledAt?: number;
+  propagandaRisk?: PropagandaRisk;
+  stateAffiliated?: boolean;
+  reliabilityScore?: number;
+  biasRating?: 'low' | 'medium' | 'high';
 }
 
 export type VelocityLevel = 'normal' | 'elevated' | 'spike';

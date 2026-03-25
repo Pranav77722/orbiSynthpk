@@ -70,7 +70,6 @@ function panelLabel(panel: PanelKey): string {
     markets: 'Markets',
     outages: 'Outages',
     weather: 'Weather',
-    liveVideo: 'Live Video',
     techBrief: 'Tech Brief',
     aiNews: 'AI News',
     githubTrending: 'GitHub Trending',

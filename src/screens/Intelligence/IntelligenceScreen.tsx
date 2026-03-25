@@ -33,9 +33,13 @@ import { generateSummary } from '@/services/ai/aiService';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useIntelligenceStore } from '@/store/intelligenceStore';
 import { runAnalysis } from '@/services/analysisCore';
+import { detectFocalPoints } from '@/services/focalPointDetector';
+import { analyzeMilitarySurge } from '@/services/militarySurge';
+import { correlateInfrastructure, type InfrastructurePoint } from '@/services/proximityCorrelation';
 import { STORAGE_KEYS } from '@/config';
 import { getPanelsForVariant, getVariantConfig } from '@/config/variants';
 import { getObject, setObject } from '@/persistence';
+import { STRATEGIC_HUBS } from '@/data/strategicHubs';
 
 import type { IntelligenceStackParamList } from '@/navigation/RootNavigator';
 import type { AppVariant, Hotspot, PanelKey } from '@/types';
@@ -204,7 +208,6 @@ const PANEL_TITLE_MAP: Record<PanelKey, string> = {
   markets: 'Markets',
   outages: 'Outages',
   weather: 'Weather',
-  liveVideo: 'Live Video',
   techBrief: 'Tech Brief',
   aiNews: 'AI News',
   githubTrending: 'GitHub Trending',
@@ -268,6 +271,10 @@ export default function IntelligenceScreen() {
   const accentColor = getVariantConfig(variant).accentColor;
   const setAnalysis = useIntelligenceStore((state) => state.setAnalysis);
   const setHotspotsInStore = useIntelligenceStore((state) => state.setHotspots);
+  const setFocalPointsInStore = useIntelligenceStore((state) => state.setFocalPoints);
+  const focalPoints = useIntelligenceStore((state) => state.focalPoints);
+  const anomalies = useIntelligenceStore((state) => state.anomalies);
+  const enableMarketData = useSettingsStore((s) => s.enableMarketData);
 
   const { data: riskData, isLoading: riskLoading } = useStrategicRisks();
   const { data: hotspots, isLoading: hotspotsLoading } = useHotspots(true);
@@ -351,14 +358,60 @@ export default function IntelligenceScreen() {
       return acc;
     }, {});
 
+    const focalInputs = STRATEGIC_HUBS.map((hub) => ({
+      entity: hub.name,
+      events: signals.filter((signal) =>
+        Math.abs(signal.lat - hub.lat) < 3 && Math.abs(signal.lon - hub.lon) < 3,
+      ),
+    }));
+    const detectedFocalPoints = detectFocalPoints(focalInputs);
+    setFocalPointsInStore(detectedFocalPoints);
+
     const analysis = runAnalysis({
       signals,
       mentionCounts,
       hotspots: hotspots ?? [],
-      focalPoints: [],
+      focalPoints: detectedFocalPoints,
     });
     setAnalysis(analysis);
-  }, [newsData, hotspots, setAnalysis]);
+  }, [newsData, hotspots, setAnalysis, setFocalPointsInStore]);
+
+  const militarySurge = useMemo(() => analyzeMilitarySurge({
+    theater: 'middle-east',
+    flights: (newsData?.items ?? []).filter((item) =>
+      (item.title ?? '').toLowerCase().includes('flight')
+      || (item.title ?? '').toLowerCase().includes('airstrike'),
+    ).length,
+    vessels: (newsData?.items ?? [])
+      .filter((item) => typeof item.lat === 'number' && typeof item.lon === 'number')
+      .map((item, index) => ({
+        id: item.id ?? `${item.link}:${index}`,
+        lat: item.lat as number,
+        lon: item.lon as number,
+        vesselClass: item.title,
+        timestamp: new Date(item.pubDate).getTime(),
+      })),
+    foreignPresence: [],
+  }), [newsData?.items]);
+
+  const proximityCorrelations = useMemo(() => {
+    const infrastructure: InfrastructurePoint[] = STRATEGIC_HUBS.map((hub) => ({
+      id: hub.id,
+      name: hub.name,
+      category: 'datacenters',
+      lat: hub.lat,
+      lon: hub.lon,
+    }));
+    return (newsData?.items ?? [])
+      .filter((item) => typeof item.lat === 'number' && typeof item.lon === 'number')
+      .slice(0, 10)
+      .map((item) => ({
+        item,
+        matches: correlateInfrastructure({ lat: item.lat as number, lon: item.lon as number }, infrastructure),
+      }))
+      .filter((entry) => entry.matches.length > 0)
+      .slice(0, 5);
+  }, [newsData?.items]);
 
   const availablePanels = useMemo(() => {
     const panelMap: Partial<Record<PanelKey, PanelItem>> = {
@@ -410,35 +463,104 @@ export default function IntelligenceScreen() {
         key: 'markets',
         title: PANEL_TITLE_MAP.markets,
         render: () => (
-          <Text style={styles.disabledText}>
-            Market panels are currently surfaced on Home; drag order is saved per variant here.
-          </Text>
+          enableMarketData ? (
+            <Text style={styles.emptyText}>Market data is active on Home and synced here by variant order.</Text>
+          ) : (
+            <Text style={styles.emptyText}>Enable Market Data in Settings to surface market intelligence panels.</Text>
+          )
         ),
       },
       weather: {
         key: 'weather',
         title: PANEL_TITLE_MAP.weather,
         render: () => (
-          <Text style={styles.disabledText}>Weather panel placeholder for this variant.</Text>
+          <Text style={styles.emptyText}>Weather layer data is available on Map. No standalone intelligence card for this variant.</Text>
+        ),
+      },
+      focalPoints: {
+        key: 'focalPoints',
+        title: PANEL_TITLE_MAP.focalPoints,
+        render: () => (
+          <View>
+            {focalPoints.slice(0, 6).map((point) => (
+              <View key={point.id} style={styles.analysisRow}>
+                <Text style={styles.analysisTitle}>{point.entity}</Text>
+                <Text style={styles.analysisMeta}>
+                  score {point.intensity ?? point.confidence.toFixed(2)} · events {point.relatedNewsIds.length}
+                </Text>
+                {point.locations[0] ? (
+                  <Text style={styles.analysisMeta}>
+                    {point.locations[0].lat.toFixed(2)}, {point.locations[0].lon.toFixed(2)}
+                  </Text>
+                ) : null}
+              </View>
+            ))}
+            {focalPoints.length === 0 ? <Text style={styles.emptyText}>No focal points detected yet.</Text> : null}
+          </View>
+        ),
+      },
+      military: {
+        key: 'military',
+        title: PANEL_TITLE_MAP.military,
+        render: () => (
+          <View style={styles.analysisRow}>
+            <Text style={styles.analysisTitle}>Middle East surge: {militarySurge.severity.toUpperCase()}</Text>
+            <Text style={styles.analysisMeta}>
+              flights {militarySurge.flights} · vessels {militarySurge.vessels} · clusters {militarySurge.clusters.length}
+            </Text>
+            <Text style={styles.analysisMeta}>{new Date(militarySurge.updatedAt).toISOString()}</Text>
+          </View>
+        ),
+      },
+      anomalies: {
+        key: 'anomalies',
+        title: PANEL_TITLE_MAP.anomalies,
+        render: () => (
+          <View>
+            {anomalies.slice(0, 5).map((anomaly) => (
+              <View key={anomaly.id} style={styles.analysisRow}>
+                <Text style={styles.analysisTitle}>{anomaly.signal} · {anomaly.region}</Text>
+                <Text style={styles.analysisMeta}>
+                  z {anomaly.zScore.toFixed(2)} · {anomaly.severity.toUpperCase()} · {new Date(anomaly.timestamp).toISOString()}
+                </Text>
+              </View>
+            ))}
+            {anomalies.length === 0 ? <Text style={styles.emptyText}>No anomalies in current processing window.</Text> : null}
+          </View>
+        ),
+      },
+      posture: {
+        key: 'posture',
+        title: PANEL_TITLE_MAP.posture,
+        render: () => (
+          <View>
+            {proximityCorrelations.map(({ item, matches }) => (
+              <View key={item.link} style={styles.analysisRow}>
+                <Text style={styles.analysisTitle} numberOfLines={1}>{item.title}</Text>
+                <Text style={styles.analysisMeta}>
+                  nearest {matches[0]?.name} · {matches[0]?.distanceKm.toFixed(1)}km · strength {Math.max(0, 1 - (matches[0]?.distanceKm ?? 0) / 600).toFixed(2)}
+                </Text>
+              </View>
+            ))}
+            {proximityCorrelations.length === 0 ? <Text style={styles.emptyText}>No proximity correlations currently available.</Text> : null}
+          </View>
         ),
       },
     };
 
-    const fallbackSet = new Set(DEFAULT_PANEL_FALLBACK_ORDER);
-    const selectable = variantPanels.filter((panel) => panelMap[panel] || fallbackSet.has(panel));
+    const selectable = variantPanels.filter((panel) => panelMap[panel]);
     const ordered = ensurePanelOrder(panelOrder, selectable);
-    return ordered.map((panel) => panelMap[panel] ?? {
-      key: panel,
-      title: PANEL_TITLE_MAP[panel] ?? panel,
-      render: () => (
-        <Text style={styles.disabledText}>Panel coming next in migration.</Text>
-      ),
-    });
+    return ordered.map((panel) => panelMap[panel] as PanelItem);
   }, [
     activeHotspots,
+    anomalies,
+    enableMarketData,
+    focalPoints,
     hotspotsLoading,
+    militarySurge,
     navigation,
     panelOrder,
+    proximityCorrelations,
     riskLoading,
     topRisks,
     variantPanels,
@@ -582,5 +704,20 @@ const styles = StyleSheet.create({
     color: COLORS.textDim,
     fontSize: TYPOGRAPHY.sm,
     fontStyle: 'italic',
+  },
+  analysisRow: {
+    paddingHorizontal: SPACING.base,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.ash,
+  },
+  analysisTitle: {
+    ...typography.labelM,
+    color: colors.textPrimary,
+  },
+  analysisMeta: {
+    ...typography.micro,
+    color: colors.textMuted,
+    marginTop: 2,
   },
 });

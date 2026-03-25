@@ -37,6 +37,7 @@ export const detectFocalPoints = (inputs: FocalPointInput[]): FocalPoint[] => {
     const confidence = Math.min(1, signalTypes.size / 5 + Math.min(input.events.length, 20) / 40);
     const severity: FocalPoint['severity'] =
       confidence >= 0.9 ? 'critical' : confidence >= 0.75 ? 'high' : 'medium';
+    const intensity = Math.round((confidence * input.events.length) * 100) / 100;
 
     points.push({
       id: `focal:${input.entity.toLowerCase().replace(/\s+/g, '-')}`,
@@ -44,6 +45,7 @@ export const detectFocalPoints = (inputs: FocalPointInput[]): FocalPoint[] => {
       signalTypes: Array.from(signalTypes),
       severity,
       confidence,
+      intensity,
       locations: Array.from(locations.values()),
       relatedNewsIds,
       updatedAt: Math.max(...input.events.map((event) => event.timestamp)),

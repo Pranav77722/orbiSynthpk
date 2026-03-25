@@ -38,6 +38,7 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${googleMapsApiKey}" />
+        <!-- Restrict this API key in Google Cloud Console to package com.orbisynth and release SHA-1 -->
 
     </application>
 </manifest>

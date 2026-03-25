@@ -9,7 +9,8 @@ export type ThreatBadgeLevel =
   | 'low'
   | 'info'
   | 'alert'
-  | 'breaking';
+  | 'breaking'
+  | 'propaganda';
 
 interface ThreatBadgeProps {
   level: ThreatBadgeLevel;
@@ -80,6 +81,14 @@ const BADGE_MAP: Record<ThreatBadgeLevel, BadgeConfig> = {
     text: '⚡ BREAKING',
     pulsing: true,
     pulseDurationMs: 850,
+  },
+  propaganda: {
+    bg: colors.highFaint,
+    border: colors.highMid,
+    color: colors.high,
+    text: '◈ PROPAGANDA',
+    pulsing: false,
+    pulseDurationMs: 0,
   },
 };
 

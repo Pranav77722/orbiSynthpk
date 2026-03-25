@@ -17,7 +17,6 @@ export const techVariantConfig: VariantConfig = {
     'cyberThreats',
     'serviceStatus',
     'techEvents',
-    'liveVideo',
   ],
   feedCategories: ['ai-ml', 'startups', 'venture', 'cybersecurity', 'cloud', 'semiconductors', 'openSource', 'techPolicy'],
   aiSystemPrompt:
@@ -25,5 +24,5 @@ export const techVariantConfig: VariantConfig = {
   aiPromptFocus: 'Emphasize product impact, adoption velocity, and cybersecurity consequences for operators.',
   marketTickers: ['NASDAQ', 'BTC', 'ETH', 'NVDA', 'MSFT', 'GOOGL'],
   searchSources: ['news', 'companies', 'markets', 'map', 'signals'],
-  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'liveVideo', 'cyberIntel'],
+  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'cyberIntel'],
 };

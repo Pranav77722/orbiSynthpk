@@ -18,8 +18,8 @@ android {
         applicationId "com.orbisynth"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 3
+        versionName "1.0.2"
         manifestPlaceholders = [googleMapsApiKey: "YOUR_GOOGLE_MAPS_API_KEY"]
     }
 
@@ -30,6 +30,12 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            storeFile System.getenv("ORBISYNTH_RELEASE_STORE_FILE") ? file(System.getenv("ORBISYNTH_RELEASE_STORE_FILE")) : null
+            storePassword System.getenv("ORBISYNTH_RELEASE_STORE_PASSWORD")
+            keyAlias System.getenv("ORBISYNTH_RELEASE_KEY_ALIAS")
+            keyPassword System.getenv("ORBISYNTH_RELEASE_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
@@ -37,9 +43,10 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            minifyEnabled = enableProguardInReleaseBuilds.toBoolean()
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release.storeFile != null ? signingConfigs.release : signingConfigs.debug
         }
     }
 }
@@ -53,4 +60,3 @@ dependencies {
         implementation jscFlavor
     }
 }
-

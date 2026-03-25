@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { Linking } from 'react-native';
+import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StyleSheet, Text, View } from 'react-native';
@@ -44,7 +45,7 @@ export type MapStackParamList = {
 };
 
 export type FeedStackParamList = {
-  FeedMain: { category?: string };
+  FeedMain: { category?: string; alertId?: string };
 };
 
 export type CountriesStackParamList = {
@@ -53,7 +54,7 @@ export type CountriesStackParamList = {
 };
 
 export type IntelligenceStackParamList = {
-  IntelligenceMain: undefined;
+  IntelligenceMain: { panelId?: string } | undefined;
   CountryDetail: { countryCode: string };
 };
 
@@ -93,6 +94,73 @@ const STACK_SCREEN_OPTIONS = {
     fontWeight: TYPOGRAPHY.semibold,
   },
   contentStyle: { backgroundColor: COLORS.bgPrimary },
+};
+
+const DEEP_LINK_PREFIXES = ['orbisynth://'];
+
+const normalizeIncomingUrl = (url: string): string => {
+  if (url.includes('orbisynth://alert/')) {
+    const alertId = url.split('orbisynth://alert/')[1]?.split('?')[0] ?? '';
+    return `orbisynth://feed/all?alertId=${encodeURIComponent(alertId)}`;
+  }
+  return url;
+};
+
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: DEEP_LINK_PREFIXES,
+  config: {
+    screens: {
+      MainTabs: {
+        screens: {
+          Home: 'home',
+          Map: 'map',
+          Feed: {
+            screens: {
+              FeedMain: {
+                path: 'feed/:category?',
+                parse: {
+                  category: (value: string) => value || 'all',
+                  alertId: (value: string) => value,
+                },
+              },
+            },
+          },
+          Countries: 'countries',
+          Intelligence: {
+            screens: {
+              IntelligenceMain: {
+                path: 'intelligence/:panelId?',
+                parse: {
+                  panelId: (value: string) => value,
+                },
+              },
+            },
+          },
+          Settings: 'settings',
+        },
+      },
+      NewsDetail: {
+        path: 'article',
+        parse: {
+          link: (value: string) => decodeURIComponent(value),
+          title: (value: string) => decodeURIComponent(value),
+          source: (value: string) => decodeURIComponent(value),
+        },
+      },
+    },
+  },
+  async getInitialURL() {
+    const incoming = await Linking.getInitialURL();
+    return incoming ? normalizeIncomingUrl(incoming) : null;
+  },
+  subscribe(listener) {
+    const sub = Linking.addEventListener('url', ({ url }) => {
+      listener(normalizeIncomingUrl(url));
+    });
+    return () => {
+      sub.remove();
+    };
+  },
 };
 
 function HomeStack() {
@@ -223,7 +291,7 @@ function MainTabs() {
 
 export default function RootNavigator() {
   return (
-    <NavigationContainer>
+    <NavigationContainer linking={linking}>
       <RootNav.Navigator screenOptions={{ headerShown: false }}>
         <RootNav.Screen name="MainTabs" component={MainTabs} />
         <RootNav.Screen

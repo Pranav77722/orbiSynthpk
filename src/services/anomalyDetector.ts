@@ -1,4 +1,5 @@
 import type { AnomalyAlert, SignalEvent, SignalType } from '@/types';
+import { getString, setString } from '@/persistence';
 
 type BucketKey = `${SignalType}:${string}:${number}:${number}`;
 
@@ -20,11 +21,52 @@ const MIN_SAMPLES = 10;
 const LOW_THRESHOLD = 1.5;
 const MEDIUM_THRESHOLD = 2.0;
 const HIGH_THRESHOLD = 3.0;
+const STATE_KEY = 'anomaly_detector_state_v1';
+const STATE_SCHEMA_VERSION = 1;
+const PERSIST_DEBOUNCE_MS = 500;
 
 const buckets = new Map<BucketKey, WelfordBucket>();
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 const makeKey = (signal: SignalType, region: string, weekday: number, month: number): BucketKey =>
   `${signal}:${region}:${weekday}:${month}`;
+
+const schedulePersist = (): void => {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+  }
+  persistTimer = setTimeout(() => {
+    const serialized = {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      buckets: Array.from(buckets.entries()),
+    };
+    setString(STATE_KEY, JSON.stringify(serialized));
+  }, PERSIST_DEBOUNCE_MS);
+};
+
+const hydrateState = (): void => {
+  const raw = getString(STATE_KEY, '');
+  if (!raw) {
+    return;
+  }
+  try {
+    const parsed = JSON.parse(raw) as {
+      schemaVersion?: number;
+      buckets?: Array<[BucketKey, WelfordBucket]>;
+    };
+    if (parsed.schemaVersion !== STATE_SCHEMA_VERSION || !Array.isArray(parsed.buckets)) {
+      return;
+    }
+    buckets.clear();
+    for (const [key, bucket] of parsed.buckets) {
+      buckets.set(key, bucket);
+    }
+  } catch (error) {
+    console.error('[anomalyDetector] failed to hydrate persisted state', error);
+  }
+};
+
+hydrateState();
 
 const readBucket = (key: BucketKey): WelfordBucket => {
   const existing = buckets.get(key);
@@ -97,6 +139,7 @@ export const observeSignal = (input: AnomalyInput): AnomalyAlert | null => {
   bucket.mean += delta / bucket.n;
   bucket.s += delta * (input.observation - bucket.mean);
   bucket.observations.push({ timestamp: input.timestamp, value: input.observation });
+  schedulePersist();
 
   if (!severity) {
     return null;
@@ -145,4 +188,12 @@ export const observeSignalEvents = (events: SignalEvent[]): AnomalyAlert[] => {
   }
 
   return alerts;
+};
+
+export const resetAnomalyStateForTests = (): void => {
+  buckets.clear();
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
 };

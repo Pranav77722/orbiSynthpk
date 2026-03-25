@@ -6,6 +6,7 @@ import { GlassCard, type CardSeverity } from './GlassCard';
 import { ThreatBadge, type ThreatBadgeLevel } from './ThreatBadge';
 import { SourceLabel } from './SourceLabel';
 import { formatRelativeTime } from '@/utils/timeUtils';
+import { useSettingsStore } from '@/store/settingsStore';
 
 interface ArticleCardProps {
   item: NewsItem;
@@ -43,6 +44,8 @@ function toBadgeLevel(item: NewsItem): ThreatBadgeLevel | null {
 export function ArticleCard({ item, onPress }: ArticleCardProps) {
   const severity = toSeverity(item);
   const badgeLevel = toBadgeLevel(item);
+  const showPropagandaRiskBadges = useSettingsStore((s) => s.showPropagandaRiskBadges);
+  const showPropagandaBadge = showPropagandaRiskBadges && item.propagandaRisk === 'high';
 
   return (
     <GlassCard severity={severity} style={styles.card}>
@@ -54,9 +57,10 @@ export function ArticleCard({ item, onPress }: ArticleCardProps) {
         <Text style={styles.title} numberOfLines={3}>
           {item.title}
         </Text>
-        {badgeLevel ? (
+        {(badgeLevel || showPropagandaBadge) ? (
           <View style={styles.bottomRow}>
-            <ThreatBadge level={badgeLevel} />
+            {badgeLevel ? <ThreatBadge level={badgeLevel} /> : null}
+            {showPropagandaBadge ? <ThreatBadge level="propaganda" /> : null}
           </View>
         ) : null}
       </TouchableOpacity>

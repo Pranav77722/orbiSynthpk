@@ -10,6 +10,7 @@
  * This module is the single import point for all persistence operations in the app.
  */
 
+import { NativeModules, Platform } from 'react-native';
 import { MMKV } from 'react-native-mmkv';
 
 // Primary storage instance. All app preferences, settings, and lightweight cache.
@@ -19,12 +20,30 @@ export const storage = new MMKV({ id: 'world-monitor-storage' });
 // Keeps the main store fast by avoiding large string deserialization.
 export const cacheStorage = new MMKV({ id: 'world-monitor-cache' });
 
-// Separate instance for encrypted secrets (API keys).
-// MMKV supports encryption via encryptionKey; key should be generated per device.
-// For now we use a fixed salt; a production app would derive this from device keychain.
+const MMKV_KEY_ALIAS = 'orbisynth_mmkv_key';
+const MMKV_KEY_ALIAS_STORAGE = 'wm-mmkv-key-alias';
+
+interface KeystoreModuleContract {
+  getOrCreateMMKVKeySync?: (alias: string) => string;
+}
+
+const resolveSecureStorageKey = (): string => {
+  if (Platform.OS === 'android') {
+    const module = NativeModules.KeystoreModule as KeystoreModuleContract | undefined;
+    const key = module?.getOrCreateMMKVKeySync?.(MMKV_KEY_ALIAS);
+    if (typeof key === 'string' && key.length > 0) {
+      storage.set(MMKV_KEY_ALIAS_STORAGE, MMKV_KEY_ALIAS);
+      return key;
+    }
+  }
+  return 'wm-secure-fallback-v1';
+};
+
+// Separate instance for encrypted secrets (API keys), keyed from Android Keystore.
+// Only the alias reference is persisted; the raw key is fetched from the keystore.
 export const secureStorage = new MMKV({
   id: 'world-monitor-secure',
-  encryptionKey: 'wm-secure-v1', // TODO: derive from Android Keystore in production
+  encryptionKey: resolveSecureStorageKey(),
 });
 
 // ── Typed helpers ──────────────────────────────────────────────────────────

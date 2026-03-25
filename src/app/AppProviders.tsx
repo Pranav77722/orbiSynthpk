@@ -14,6 +14,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StyleSheet } from 'react-native';
+import * as Sentry from '@sentry/react-native';
 
 import '@/i18n';                     // Initialize i18n as a side effect
 import { COLORS } from '@/theme';
@@ -21,6 +22,12 @@ import { ThemeProvider } from '@/theme/ThemeContext';
 import { initializeApiClientSession, rebuildApiClient } from '@/api/client';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBackgroundRefresh } from '@/hooks/useBackgroundRefresh';
+import { configureBackgroundFetchRuntime } from '@/services/background/backgroundRefreshService';
+import { ensureBreakingChannel } from '@/services/notifications/notifeeService';
+
+declare const process: {
+  env?: Record<string, string | undefined>;
+};
 
 // TanStack Query client configuration.
 // Offline stale fallback: keepPreviousData ensures the UI never goes blank
@@ -62,6 +69,12 @@ function BackgroundRefreshActivator() {
 function ApiClientBoot() {
   useEffect(() => {
     initializeApiClientSession();
+    ensureBreakingChannel().catch((error) => {
+      console.error('[AppProviders] failed to create notifee channel', error);
+    });
+    configureBackgroundFetchRuntime().catch((error) => {
+      console.error('[AppProviders] failed to configure background fetch', error);
+    });
   }, []);
   return null;
 }
@@ -71,6 +84,13 @@ interface AppProvidersProps {
 }
 
 export function AppProviders({ children }: AppProvidersProps) {
+  if (!__DEV__) {
+    const dsn = process?.env?.SENTRY_DSN;
+    if (dsn) {
+      Sentry.init({ dsn });
+    }
+  }
+
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>

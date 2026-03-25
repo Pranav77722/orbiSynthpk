@@ -9,14 +9,16 @@
  * Drill-down: FeedScreen → NewsDetail (web link opened in WebView)
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, StyleSheet, FlatList, Text, TouchableOpacity,
   RefreshControl, StatusBar, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import { useRoute } from '@react-navigation/native';
 import type { CompositeNavigationProp } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 
@@ -26,6 +28,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { NewsCard } from '@/components/cards/NewsCard';
 import { useCategoryNews } from '@/hooks/useNews';
 import { ApiKeyBanner } from '@/components/ui/ApiKeyBanner';
+import { useSettingsStore } from '@/store/settingsStore';
 
 import type {
   FeedStackParamList,
@@ -63,11 +66,21 @@ const CATEGORIES: Array<{ key: FeedCategory; label: string }> = [
 
 export default function FeedScreen() {
   const navigation    = useNavigation<FeedNavProp>();
+  const route = useRoute<RouteProp<FeedStackParamList, 'FeedMain'>>();
   const insets        = useSafeAreaInsets();
-  const [category, setCategory] = useState<FeedCategory>('all');
+  const initialCategory = (route.params?.category as FeedCategory | undefined) ?? 'all';
+  const [category, setCategory] = useState<FeedCategory>(initialCategory);
   const [refreshing, setRefreshing] = useState(false);
+  const showPropagandaRiskBadges = useSettingsStore((s) => s.showPropagandaRiskBadges);
 
   const { items, isLoading, isError, refetch } = useCategoryNews(category);
+
+  useEffect(() => {
+    const incomingCategory = route.params?.category as FeedCategory | undefined;
+    if (incomingCategory && incomingCategory !== category) {
+      setCategory(incomingCategory);
+    }
+  }, [category, route.params?.category]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -84,8 +97,14 @@ export default function FeedScreen() {
   }, [navigation]);
 
   const renderItem = useCallback(({ item }: { item: NewsItem }) => (
-    <NewsCard item={item} onPress={onPressItem} />
-  ), [onPressItem]);
+    <NewsCard
+      item={{
+        ...item,
+        propagandaRisk: showPropagandaRiskBadges ? item.propagandaRisk : undefined,
+      }}
+      onPress={onPressItem}
+    />
+  ), [onPressItem, showPropagandaRiskBadges]);
 
   const keyExtractor = useCallback((item: NewsItem) => item.link, []);
 

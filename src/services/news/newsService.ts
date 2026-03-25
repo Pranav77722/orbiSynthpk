@@ -10,6 +10,7 @@ import { XMLParser } from 'fast-xml-parser';
 import { apiGet } from '@/api/client';
 import { ALERT_EXCLUSIONS, ALERT_KEYWORDS } from '@/config/alertKeywords';
 import { getVariantConfig } from '@/config/variants';
+import { getCached, setCached } from '@/persistence';
 import { geoLocateText } from '@/services/geoLocator';
 import { classifyByKeyword } from '@/utils/threatClassifier';
 import type {
@@ -36,6 +37,11 @@ interface ApiNewsItem {
   link: string;
   publishedAt: number; // Unix timestamp seconds
   isAlert: boolean;
+  tier?: 1 | 2 | 3 | 4;
+  propagandaRisk?: 'low' | 'medium' | 'high';
+  stateAffiliated?: boolean;
+  reliabilityScore?: number;
+  biasRating?: 'low' | 'medium' | 'high';
   threat?: {
     level: string;
     category: string;
@@ -124,6 +130,88 @@ const toFallbackCategories = (variant: AppVariant): FeedCategoryKey[] => {
   return FALLBACK_FEED_CATEGORY_ORDER.filter((key) => mapped.has(key));
 };
 
+const SOURCE_METADATA: Record<string, {
+  tier: 1 | 2 | 3 | 4;
+  propagandaRisk: 'low' | 'medium' | 'high';
+  stateAffiliated: boolean;
+  reliabilityScore: number;
+  biasRating: 'low' | 'medium' | 'high';
+}> = {
+  'bbc world': { tier: 1, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 87, biasRating: 'low' },
+  'financial times world': { tier: 1, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 90, biasRating: 'low' },
+  'nytimes us': { tier: 1, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 84, biasRating: 'medium' },
+  'npr news': { tier: 2, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 79, biasRating: 'low' },
+  'al jazeera': { tier: 2, propagandaRisk: 'medium', stateAffiliated: true, reliabilityScore: 73, biasRating: 'medium' },
+  'dw world': { tier: 2, propagandaRisk: 'low', stateAffiliated: true, reliabilityScore: 78, biasRating: 'low' },
+  'techcrunch': { tier: 2, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 76, biasRating: 'medium' },
+  'wired': { tier: 2, propagandaRisk: 'low', stateAffiliated: false, reliabilityScore: 80, biasRating: 'low' },
+  'coindesk': { tier: 3, propagandaRisk: 'medium', stateAffiliated: false, reliabilityScore: 68, biasRating: 'medium' },
+};
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => {
+  setTimeout(resolve, ms);
+});
+
+const digestCacheKey = (variant: AppVariant, lang: string): string =>
+  `${DIGEST_CACHE_KEY_PREFIX}:${variant}:${lang}`;
+
+const sourceMetadata = (source: string) =>
+  SOURCE_METADATA[source.trim().toLowerCase()] ?? {
+    tier: 3 as const,
+    propagandaRisk: 'medium' as const,
+    stateAffiliated: false,
+    reliabilityScore: 65,
+    biasRating: 'medium' as const,
+  };
+
+const makeSeedItem = (
+  variant: AppVariant,
+  category: string,
+  index: number,
+  text: string,
+  lat: number,
+  lon: number,
+): ApiNewsItem => {
+  const source = `Orbisynth ${variant.toUpperCase()} Seed`;
+  const sourceMeta = sourceMetadata(source);
+  return {
+    source,
+    title: text,
+    link: `https://www.worldmonitor.app/seed/${variant}/${category}/${index}`,
+    publishedAt: Math.floor(Date.now() / 1000) - index * 60,
+    isAlert: index === 0,
+    tier: sourceMeta.tier,
+    propagandaRisk: sourceMeta.propagandaRisk,
+    stateAffiliated: sourceMeta.stateAffiliated,
+    reliabilityScore: sourceMeta.reliabilityScore,
+    biasRating: sourceMeta.biasRating,
+    threat: classifyByKeyword(text),
+    location: { latitude: lat, longitude: lon },
+    locationName: category.toUpperCase(),
+  };
+};
+
+const buildSeedDigest = (variant: AppVariant): ApiFeedDigestResponse => {
+  const categories: Record<string, { items: ApiNewsItem[] }> = Object.fromEntries(
+    FEED_TAB_CATEGORIES.map((category) => [category, { items: [] }]),
+  );
+  const activeCategories = toFallbackCategories(variant);
+  for (const category of activeCategories) {
+    categories[category] = {
+      items: [
+        makeSeedItem(variant, category, 0, `${category} baseline intelligence update`, 31.7, 35.2),
+        makeSeedItem(variant, category, 1, `${category} monitoring stream remains active`, 25.2, 55.3),
+        makeSeedItem(variant, category, 2, `${category} risk indicators refreshed from local seed`, 48.8, 2.3),
+      ],
+    };
+  }
+  return {
+    categories,
+    feedStatuses: { fallback: 'seed_dataset' },
+    generatedAt: new Date().toISOString(),
+  };
+};
+
 const RSS_TIMEOUT_MS = 4_500;
 const FEED_ITEM_LIMIT = 6;
 const CATEGORY_ITEM_LIMIT = 16;
@@ -131,7 +219,9 @@ const MAX_FALLBACK_CATEGORIES = 5;
 const MAX_FALLBACK_FEEDS_PER_CATEGORY = 1;
 const MAX_ENRICH_TEXT_LENGTH = 320;
 const FALLBACK_CACHE_TTL_MS = 5 * 60 * 1000;
-const HEAVY_FALLBACK_VARIANTS = new Set<AppVariant>(['full', 'tech', 'finance']);
+const DIGEST_CACHE_KEY_PREFIX = 'feed-digest';
+const API_RETRY_ATTEMPTS = 3;
+const API_BACKOFF_STEPS_MS = [250, 800, 1600] as const;
 
 let fallbackDigestCache: {
   key: string;
@@ -212,12 +302,18 @@ const xmlParser = new XMLParser({
 // ── Mappers ────────────────────────────────────────────────────────────────
 
 function mapApiItem(item: ApiNewsItem, _category: string): NewsItem {
+  const sourceMeta = sourceMetadata(item.source);
   return {
     source: item.source,
     title: item.title,
     link: item.link,
     pubDate: new Date(item.publishedAt * 1000).toISOString(),
     isAlert: item.isAlert,
+    tier: item.tier ?? sourceMeta.tier,
+    propagandaRisk: item.propagandaRisk ?? sourceMeta.propagandaRisk,
+    stateAffiliated: item.stateAffiliated ?? sourceMeta.stateAffiliated,
+    reliabilityScore: item.reliabilityScore ?? sourceMeta.reliabilityScore,
+    biasRating: item.biasRating ?? sourceMeta.biasRating,
     threat: item.threat
       ? {
           level: item.threat.level.replace('THREAT_LEVEL_', '').toLowerCase() as ThreatClassification['level'],
@@ -384,6 +480,7 @@ const parseFeedItems = (
     const threat = toThreat(title, enrichText);
     const geo = geoLocateText(`${title} ${enrichText}`);
     const isAlert = isAlertHeadline(title, threat.level);
+    const sourceMeta = sourceMetadata(source);
 
     items.push({
       source,
@@ -391,6 +488,11 @@ const parseFeedItems = (
       link,
       publishedAt,
       isAlert,
+      tier: sourceMeta.tier,
+      propagandaRisk: sourceMeta.propagandaRisk,
+      stateAffiliated: sourceMeta.stateAffiliated,
+      reliabilityScore: sourceMeta.reliabilityScore,
+      biasRating: sourceMeta.biasRating,
       threat,
       location: geo ? { latitude: geo.lat, longitude: geo.lon } : undefined,
       locationName: geo?.locationName ?? '',
@@ -404,16 +506,6 @@ const fetchDirectRssDigest = async (
   variant: AppVariant,
   _lang: string,
 ): Promise<ApiFeedDigestResponse> => {
-  if (HEAVY_FALLBACK_VARIANTS.has(variant)) {
-    return {
-      categories: Object.fromEntries(
-        FEED_TAB_CATEGORIES.map((category) => [category, { items: [] }]),
-      ) as Record<string, { items: ApiNewsItem[] }>,
-      feedStatuses: { fallback: 'light_mode' },
-      generatedAt: new Date().toISOString(),
-    };
-  }
-
   const cacheKey = `${variant}`;
   const now = Date.now();
   if (
@@ -463,6 +555,10 @@ const fetchDirectRssDigest = async (
     feedStatuses,
     generatedAt: new Date().toISOString(),
   };
+  const hasAnyContent = Object.values(digest.categories).some((bucket) => (bucket.items?.length ?? 0) > 0);
+  if (!hasAnyContent) {
+    return buildSeedDigest(variant);
+  }
   fallbackDigestCache = {
     key: cacheKey,
     digest,
@@ -477,13 +573,38 @@ export async function fetchFeedDigest(
   variant: AppVariant,
   lang: string,
 ): Promise<ApiFeedDigestResponse> {
+  const cacheKey = digestCacheKey(variant, lang);
+  const tryApi = async (): Promise<ApiFeedDigestResponse> => {
+    let lastError: unknown = null;
+    for (let i = 0; i < API_RETRY_ATTEMPTS; i += 1) {
+      try {
+        const digest = await apiGet<ApiFeedDigestResponse>(
+          `/api/news/v1/list-feed-digest?variant=${variant}&lang=${lang}`,
+        );
+        setCached(cacheKey, digest);
+        return digest;
+      } catch (error) {
+        lastError = error;
+        if (i < API_RETRY_ATTEMPTS - 1) {
+          const fallbackBackoff = API_BACKOFF_STEPS_MS[API_BACKOFF_STEPS_MS.length - 1] as number;
+          await sleep((API_BACKOFF_STEPS_MS[i] as number | undefined) ?? fallbackBackoff);
+        }
+      }
+    }
+    throw lastError;
+  };
+
   try {
-    return await apiGet<ApiFeedDigestResponse>(
-      `/api/news/v1/list-feed-digest?variant=${variant}&lang=${lang}`,
-    );
+    return await tryApi();
   } catch (error) {
-    console.error('[newsService] fetchFeedDigest failed, using fallback:', error);
-    return fetchDirectRssDigest(variant, lang);
+    console.error('[newsService] fetchFeedDigest failed after retries:', error);
+    const cached = getCached<ApiFeedDigestResponse>(cacheKey);
+    if (cached?.data) {
+      return cached.data;
+    }
+    const rssFallback = await fetchDirectRssDigest(variant, lang);
+    setCached(cacheKey, rssFallback);
+    return rssFallback;
   }
 }
 
@@ -524,7 +645,13 @@ export async function fetchAllNews(
     return true;
   });
 
-  deduped.sort((a, b) => new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime());
+  deduped.sort((a, b) => {
+    const timeDelta = new Date(b.pubDate).getTime() - new Date(a.pubDate).getTime();
+    if (timeDelta !== 0) {
+      return timeDelta;
+    }
+    return (a.tier ?? 3) - (b.tier ?? 3);
+  });
 
   return { items: deduped, byCategory, generatedAt: digest.generatedAt };
 }

@@ -20,7 +20,6 @@ export const fullVariantConfig: VariantConfig = {
     'markets',
     'outages',
     'weather',
-    'liveVideo',
   ],
   feedCategories: ['geopolitics', 'defense', 'energy', 'asia', 'mena', 'africa', 'latam', 'europe', 'disaster', 'cyber'],
   aiSystemPrompt:
@@ -28,5 +27,5 @@ export const fullVariantConfig: VariantConfig = {
   aiPromptFocus: 'Prioritize escalation risk, strategic posture shifts, and near-term second-order effects.',
   marketTickers: ['DOW', 'SPX', 'BTC', 'GOLD', 'OIL', 'EUR/USD'],
   searchSources: ['news', 'countries', 'hotspots', 'markets', 'map', 'signals'],
-  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'liveVideo', 'cyberIntel'],
+  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'cyberIntel'],
 };

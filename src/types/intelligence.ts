@@ -135,6 +135,7 @@ export interface FocalPoint {
   signalTypes: SignalType[];
   severity: AnomalySeverity;
   confidence: number;
+  intensity?: number;
   locations: GeoPoint[];
   relatedNewsIds: string[];
   updatedAt: number;

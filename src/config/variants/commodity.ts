@@ -17,7 +17,7 @@ export const commodityVariantConfig: VariantConfig = {
     'shippingCosts',
     'commodityNews',
     'tradePolicy',
-    'liveVideo',
+    // liveVideo panel removed - not implemented
   ],
   feedCategories: ['energy', 'mining', 'metals', 'agriculture', 'shipping', 'opec', 'gulf-economics'],
   aiSystemPrompt:
@@ -25,5 +25,5 @@ export const commodityVariantConfig: VariantConfig = {
   aiPromptFocus: 'Surface physical bottlenecks, producer policy shifts, and inventory-demand imbalances.',
   marketTickers: ['OIL', 'BRENT', 'GAS', 'GOLD', 'SILVER', 'COPPER', 'LNG'],
   searchSources: ['news', 'commodities', 'markets', 'map', 'signals'],
-  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'liveVideo', 'commodityIntel'],
+  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'commodityIntel'],
 };

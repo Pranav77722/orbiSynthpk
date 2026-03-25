@@ -21,7 +21,6 @@ export const financeVariantConfig: VariantConfig = {
     'tradePolicy',
     'economicPanel',
     'gulfFDI',
-    'liveVideo',
   ],
   feedCategories: ['finance', 'markets', 'central-banks', 'commodities', 'crypto', 'trade', 'energy-markets'],
   aiSystemPrompt:
@@ -29,5 +28,5 @@ export const financeVariantConfig: VariantConfig = {
   aiPromptFocus: 'Prioritize rates, liquidity, volatility, and cross-asset correlation signals.',
   marketTickers: ['DOW', 'SPX', 'NDX', 'BTC', 'GOLD', 'OIL', 'EUR/USD', 'GBP/USD', 'VIX'],
   searchSources: ['news', 'markets', 'countries', 'map', 'signals', 'commodities'],
-  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'liveVideo', 'predictionMarkets'],
+  enabledFeatures: ['aiBrief', 'marketData', 'mapLayers', 'alerts', 'predictionMarkets'],
 };

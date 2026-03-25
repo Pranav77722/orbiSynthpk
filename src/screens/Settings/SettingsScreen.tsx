@@ -379,7 +379,7 @@ export default function SettingsScreen() {
           </GlassCard>
 
           {/* Version info */}
-          <Text style={styles.version}>Orbisynth · v1.0.0</Text>
+          <Text style={styles.version}>Orbisynth · v1.0.2</Text>
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
