@@ -11,6 +11,7 @@ import { apiGet } from '@/api/client';
 import type { Hotspot, GeoPoint } from '@/types';
 import { STRATEGIC_HUBS } from '@/data';
 import { fetchAllNews } from '@/services/news/newsService';
+import { fetchRiskScores } from '@/services/country/countryService';
 
 // ── Layer data types ───────────────────────────────────────────────────────
 
@@ -21,6 +22,8 @@ export interface ConflictEvent {
   country: string;
   eventType: string;
   fatalities: number;
+  severity: number;
+  severityLevel: 'low' | 'medium' | 'high' | 'critical';
   description: string;
   date: string;
 }
@@ -85,6 +88,23 @@ export interface NewsMarker extends GeoPoint {
   pubDate: string;
 }
 
+type MapGeometry = GeoJSON.Point | GeoJSON.Polygon | GeoJSON.MultiPolygon;
+
+interface MapFeatureProperties {
+  id?: string;
+  name?: string;
+  iso2?: string;
+  [key: string]: unknown;
+}
+
+export interface MapGeoFeature<G extends MapGeometry = MapGeometry> extends GeoJSON.Feature<G, MapFeatureProperties> {
+  id?: string | number;
+}
+
+export interface MapFeatureCollection<G extends MapGeometry = MapGeometry> extends GeoJSON.FeatureCollection<G, MapFeatureProperties> {
+  features: Array<MapGeoFeature<G>>;
+}
+
 interface ApiConflictResponse {
   events: Array<{
     id: string;
@@ -96,6 +116,11 @@ interface ApiConflictResponse {
     actors: string[];
     admin1: string;
   }>;
+}
+
+interface CountryRiskRow {
+  code: string;
+  score: number;
 }
 
 interface ApiMilitaryBaseEntry {
@@ -153,6 +178,11 @@ interface ApiEarthquakeResponse {
 const GLOBAL_MILITARY_BASES_URL =
   '/api/military/v1/list-military-bases?sw_lat=-85&sw_lon=-180&ne_lat=85&ne_lon=180&zoom=2';
 const DEFAULT_HOTSPOT_COUNTRIES = new Set(['UA', 'IL', 'IR', 'SY', 'YE', 'SD', 'AF', 'IQ']);
+const COUNTRIES_GEOJSON_URL = 'https://raw.githubusercontent.com/datasets/geo-countries/master/data/countries.geojson';
+const CONFLICT_KEYWORDS = /\b(conflict|attack|strike|battle|clash|offensive|shelling|airstrike|insurgent|drone|military)\b/i;
+const PROTEST_KEYWORDS = /\b(protest|demonstration|riot|unrest)\b/i;
+
+let countriesGeoCache: MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon> | null = null;
 
 const toEpochMs = (value: number | undefined): number => {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
@@ -203,6 +233,143 @@ const parseFireConfidence = (value: string): number => {
   return 0.5;
 };
 
+const severityFromConflict = (
+  fatalities: number,
+  eventType: string,
+): Pick<ConflictEvent, 'severity' | 'severityLevel'> => {
+  const text = eventType.toLowerCase();
+  const fatalityWeight =
+    fatalities >= 50 ? 5 :
+      fatalities >= 20 ? 4 :
+        fatalities >= 5 ? 3 :
+          fatalities >= 1 ? 2 : 1;
+  const categoryBoost =
+    /airstrike|missile|massacre|siege|terror/i.test(text) ? 1 :
+      /battle|armed clash|explosion|raid|shell/i.test(text) ? 0.5 : 0;
+  const score = Math.max(1, Math.min(5, fatalityWeight + categoryBoost));
+  const level: ConflictEvent['severityLevel'] =
+    score >= 4.5 ? 'critical' :
+      score >= 3.5 ? 'high' :
+        score >= 2.5 ? 'medium' : 'low';
+  return { severity: score, severityLevel: level };
+};
+
+const toConflictFallbackFromNews = async (): Promise<ConflictEvent[]> => {
+  try {
+    const { items } = await fetchAllNews('full', 'en');
+    const derived = items
+      .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon))
+      .filter((item) => CONFLICT_KEYWORDS.test(item.title) || PROTEST_KEYWORDS.test(item.title))
+      .slice(0, 250)
+      .map((item, index) => {
+        const baseFatalities = item.threat?.level === 'critical' ? 25 :
+          item.threat?.level === 'high' ? 10 :
+            item.threat?.level === 'medium' ? 3 : 0;
+        const severity = severityFromConflict(baseFatalities, item.title);
+        return {
+          id: item.id ?? `news-conflict-${index}`,
+          lat: item.lat ?? 0,
+          lon: item.lon ?? 0,
+          country: item.locationName ?? 'Unknown',
+          eventType: item.threat?.category ?? 'news_event',
+          fatalities: baseFatalities,
+          severity: severity.severity,
+          severityLevel: severity.severityLevel,
+          description: item.title,
+          date: item.pubDate,
+        } satisfies ConflictEvent;
+      });
+    if (derived.length > 0) {
+      return derived;
+    }
+  } catch (error) {
+    console.error('[mapService] news fallback for conflicts failed:', error);
+  }
+
+  const hubs = STRATEGIC_HUBS.slice(0, 20);
+  return hubs.map((hub, index) => ({
+    id: `fallback-conflict-${hub.id}`,
+    lat: hub.lat,
+    lon: hub.lon,
+    country: hub.countryCode,
+    eventType: index % 3 === 0 ? 'armed_clash' : 'strategic_alert',
+    fatalities: index % 4 === 0 ? 12 : 2,
+    severity: index % 3 === 0 ? 3.5 : 2.2,
+    severityLevel: index % 3 === 0 ? 'high' : 'medium',
+    description: `Fallback conflict signal near ${hub.name}`,
+    date: new Date().toISOString(),
+  }));
+};
+
+const toIso2 = (feature: MapGeoFeature): string | null => {
+  const iso2 = feature.properties?.['ISO3166-1-Alpha-2'];
+  if (typeof iso2 === 'string' && iso2.length === 2) {
+    return iso2.toUpperCase();
+  }
+  const fallback = feature.properties?.iso2;
+  if (typeof fallback === 'string' && fallback.length === 2) {
+    return fallback.toUpperCase();
+  }
+  return null;
+};
+
+const squarePolygonFromHub = (lon: number, lat: number, span = 2.5): GeoJSON.Polygon => ({
+  type: 'Polygon',
+  coordinates: [[
+    [lon - span, lat - span],
+    [lon + span, lat - span],
+    [lon + span, lat + span],
+    [lon - span, lat + span],
+    [lon - span, lat - span],
+  ]],
+});
+
+const fallbackCountryShapes = (): MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon> => ({
+  type: 'FeatureCollection',
+  features: STRATEGIC_HUBS.map((hub) => ({
+    type: 'Feature',
+    id: `fallback-country-${hub.countryCode}-${hub.id}`,
+    properties: {
+      name: hub.name,
+      iso2: hub.countryCode,
+      source: 'fallback',
+    },
+    geometry: squarePolygonFromHub(hub.lon, hub.lat, 2.2),
+  })),
+});
+
+const fetchCountryShapes = async (): Promise<MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>> => {
+  if (countriesGeoCache) {
+    return countriesGeoCache;
+  }
+  try {
+    const response = await fetch(COUNTRIES_GEOJSON_URL);
+    if (!response.ok) {
+      throw new Error(`countries geojson failed (${response.status})`);
+    }
+    const json = (await response.json()) as MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+    const filtered = {
+      type: 'FeatureCollection',
+      features: (json.features ?? []).filter(
+        (feature) => feature.geometry?.type === 'Polygon' || feature.geometry?.type === 'MultiPolygon',
+      ),
+    } satisfies MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+    countriesGeoCache = filtered;
+    return filtered;
+  } catch (error) {
+    console.error('[mapService] fetchCountryShapes failed, using fallback:', error);
+    countriesGeoCache = fallbackCountryShapes();
+    return countriesGeoCache;
+  }
+};
+
+const scoreBand = (score: number): 'stable' | 'elevated' | 'high' | 'critical' => {
+  if (score >= 75) {return 'critical';}
+  if (score >= 55) {return 'high';}
+  if (score >= 35) {return 'elevated';}
+  return 'stable';
+};
+
 async function fetchGlobalMilitaryBaseEntries(): Promise<ApiMilitaryBaseEntry[]> {
   const response = await apiGet<ApiMilitaryBasesResponse>(GLOBAL_MILITARY_BASES_URL);
   return response.bases ?? [];
@@ -211,23 +378,82 @@ async function fetchGlobalMilitaryBaseEntries(): Promise<ApiMilitaryBaseEntry[]>
 // ── Fetchers ───────────────────────────────────────────────────────────────
 
 export async function fetchConflictEvents(): Promise<ConflictEvent[]> {
-  const response = await apiGet<ApiConflictResponse>('/api/conflict/v1/list-acled-events?page_size=500');
-  return (response.events ?? [])
-    .filter((event) => Number.isFinite(event.location?.latitude) && Number.isFinite(event.location?.longitude))
-    .map((event) => {
-      const actors = event.actors?.filter(Boolean).join(' vs ');
-      const summary = [event.admin1, actors].filter(Boolean).join(' · ');
+  try {
+    const response = await apiGet<ApiConflictResponse>('/api/conflict/v1/list-acled-events?page_size=500');
+    const parsed = (response.events ?? [])
+      .filter((event) => Number.isFinite(event.location?.latitude) && Number.isFinite(event.location?.longitude))
+      .map((event) => {
+        const actors = event.actors?.filter(Boolean).join(' vs ');
+        const summary = [event.admin1, actors].filter(Boolean).join(' · ');
+        const severity = severityFromConflict(event.fatalities, event.eventType);
+        return {
+          id: event.id,
+          lat: event.location?.latitude ?? 0,
+          lon: event.location?.longitude ?? 0,
+          country: event.country,
+          eventType: event.eventType,
+          fatalities: event.fatalities,
+          severity: severity.severity,
+          severityLevel: severity.severityLevel,
+          description: summary || event.eventType,
+          date: toIsoDate(event.occurredAt),
+        } satisfies ConflictEvent;
+      });
+    if (parsed.length > 0) {
+      return parsed;
+    }
+  } catch (error) {
+    console.error('[mapService] fetchConflictEvents failed, switching to fallback:', error);
+  }
+  return toConflictFallbackFromNews();
+}
+
+export async function fetchCountryInstabilityPolygons(): Promise<MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>> {
+  const [riskRows, countryShapes] = await Promise.all([
+    fetchRiskScores().then((riskData) =>
+      (riskData.scores ?? []).map((entry) => ({ code: entry.code, score: entry.score }) satisfies CountryRiskRow),
+    ),
+    fetchCountryShapes(),
+  ]);
+  const riskMap = new Map<string, number>(riskRows.map((entry) => [entry.code.toUpperCase(), entry.score]));
+
+  return {
+    type: 'FeatureCollection',
+    features: countryShapes.features.map((feature, index) => {
+      const iso2 = toIso2(feature);
+      const instabilityScore = iso2 ? (riskMap.get(iso2) ?? 12) : 12;
       return {
-        id: event.id,
-        lat: event.location?.latitude ?? 0,
-        lon: event.location?.longitude ?? 0,
-        country: event.country,
-        eventType: event.eventType,
-        fatalities: event.fatalities,
-        description: summary || event.eventType,
-        date: toIsoDate(event.occurredAt),
-      };
-    });
+        ...feature,
+        id: feature.id ?? `country-${iso2 ?? index}`,
+        properties: {
+          ...(feature.properties ?? {}),
+          iso2: iso2 ?? 'NA',
+          instabilityScore,
+          riskBand: scoreBand(instabilityScore),
+        },
+      } satisfies MapGeoFeature<GeoJSON.Polygon | GeoJSON.MultiPolygon>;
+    }),
+  };
+}
+
+export async function fetchConflictZonePolygons(): Promise<MapFeatureCollection<GeoJSON.Polygon | GeoJSON.MultiPolygon>> {
+  const countries = await fetchCountryInstabilityPolygons();
+  return {
+    type: 'FeatureCollection',
+    features: countries.features
+      .filter((feature) => {
+        const score = feature.properties?.instabilityScore;
+        return typeof score === 'number' && score >= 55;
+      })
+      .map((feature, index) => ({
+        ...feature,
+        id: feature.id ?? `conflict-zone-${index}`,
+        properties: {
+          ...(feature.properties ?? {}),
+          conflictZone: true,
+        },
+      })),
+  };
 }
 
 export async function fetchMilitaryBases(): Promise<MilitaryBase[]> {

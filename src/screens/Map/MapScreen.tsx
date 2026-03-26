@@ -23,6 +23,8 @@ import {
   Camera,
   CircleLayer,
   type CircleLayerStyle,
+  FillLayer,
+  type FillLayerStyle,
   MapView,
   ShapeSource,
   SymbolLayer,
@@ -44,6 +46,8 @@ import { REGION_PRESETS } from '@/data/regionPresets';
 import { STRATEGIC_HUBS } from '@/data/strategicHubs';
 import {
   useConflictEvents,
+  useConflictZonePolygons,
+  useCountryInstabilityPolygons,
   useEarthquakes,
   useHotspots,
   useLayerEnabled,
@@ -104,11 +108,26 @@ const CONFLICT_CLUSTER_STYLE: CircleLayerStyle = {
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const CONFLICT_POINT_STYLE: CircleLayerStyle = {
-  circleColor: '#FF1744',
-  circleRadius: 7,
+  circleColor: [
+    'step',
+    ['coalesce', ['get', 'severity'], 1],
+    '#22c55e',
+    2, '#facc15',
+    3, '#fb923c',
+    4, '#ef4444',
+  ] as const,
+  circleRadius: [
+    'step',
+    ['coalesce', ['get', 'severity'], 1],
+    6,
+    2, 9,
+    3, 13,
+    4, 18,
+    5, 24,
+  ] as const,
   circleOpacity: 0.9,
-  circleStrokeWidth: 1.5,
-  circleStrokeColor: 'rgba(255,23,68,0.4)',
+  circleStrokeWidth: 2,
+  circleStrokeColor: '#FFFFFF',
 };
 const HOTSPOT_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#FFB300', 5, '#FF6D00', 10, '#EF6C00'] as const,
@@ -184,8 +203,37 @@ const HAPTIC_OPTIONS = {
   enableVibrateFallback: true,
   ignoreAndroidSystemSettings: false,
 } as const;
-
+const CONFLICT_ZONES_FILL_STYLE: FillLayerStyle = {
+  fillColor: '#ef4444',
+  fillOpacity: 0.22,
+  fillOutlineColor: '#f87171',
+};
+const CII_CHOROPLETH_FILL_STYLE: FillLayerStyle = {
+  fillColor: [
+    'interpolate',
+    ['linear'],
+    ['get', 'instabilityScore'],
+    0, '#052e16',
+    20, '#365314',
+    40, '#b45309',
+    60, '#dc2626',
+    80, '#7f1d1d',
+    100, '#450a0a',
+  ],
+  fillOpacity: 0.52,
+  fillOutlineColor: 'rgba(255,255,255,0.2)',
+};
 const PRESET_BAR_VARIANTS = new Set<string>(['full', 'tech', 'finance']);
+const SOURCE_REGISTRATION_INTERVAL_MS = 30;
+const CORE_SOURCE_IDS = [
+  'cii-choropleth-source',
+  'conflict-zones-source',
+  'conflicts-source',
+  'hotspots-source',
+  'bases-source',
+  'nuclear-source',
+  'earthquakes-source',
+] as const;
 
 function isValidCoordinate(lat: number | undefined, lon: number | undefined): lat is number {
   return typeof lat === 'number'
@@ -196,6 +244,10 @@ function isValidCoordinate(lat: number | undefined, lon: number | undefined): la
     && lat >= -90
     && lon <= 180
     && lon >= -180;
+}
+
+function toVisibility(enabled: boolean): 'visible' | 'none' {
+  return enabled ? 'visible' : 'none';
 }
 
 function LayerSheetHandle(_props: BottomSheetHandleProps) {
@@ -355,9 +407,11 @@ function LayerPanel({
 
 export default function MapScreen() {
   const insets = useSafeAreaInsets();
+  const [styleLoaded, setStyleLoaded] = useState(false);
   const [layerOpen, setLayerOpen] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [layerToast, setLayerToast] = useState<LayerToastState | null>(null);
+  const [registeredSources, setRegisteredSources] = useState<Set<string>>(new Set());
   const variant = useSettingsStore((s) => s.variant);
   const enableSatelliteMap = useSettingsStore((s) => s.enableSatelliteMap);
   const mapLayers = useSettingsStore((s) => s.mapLayers);
@@ -365,12 +419,15 @@ export default function MapScreen() {
   const setCameraInStore = useMapStore((s) => s.setCamera);
 
   const conflictsEnabled = useLayerEnabled('conflicts');
+  const ciiChoroplethEnabled = useLayerEnabled('ciiChoropleth');
   const hotspotsEnabled = useLayerEnabled('hotspots');
   const basesEnabled = useLayerEnabled('bases');
   const nuclearEnabled = useLayerEnabled('nuclear');
   const earthquakesEnabled = useLayerEnabled('natural');
 
-  const { data: conflicts } = useConflictEvents();
+  const { data: conflicts } = useConflictEvents(true);
+  const { data: instabilityPolygons } = useCountryInstabilityPolygons();
+  const { data: conflictZonePolygons } = useConflictZonePolygons();
   const { data: hotspots } = useHotspots();
   const { data: bases } = useMilitaryBases();
   const { data: nuclear } = useNuclearFacilities();
@@ -389,6 +446,25 @@ export default function MapScreen() {
   }, []);
 
   const showRegionPresets = PRESET_BAR_VARIANTS.has(String(variant));
+
+  const genericRenderableLayers = useMemo(
+    () => LAYER_REGISTRY
+      .filter((layer) =>
+        layer.variants.includes(variant)
+        && !['conflicts', 'hotspots', 'bases', 'nuclear', 'natural'].includes(layer.id),
+      ),
+    [variant],
+  );
+
+  useEffect(() => {
+    const state = useSettingsStore.getState();
+    if (!state.mapLayers.conflicts) {
+      state.setMapLayer('conflicts', true);
+    }
+    if (getLayerDefinition('ciiChoropleth').variants.includes(variant) && !state.mapLayers.ciiChoropleth) {
+      state.setMapLayer('ciiChoropleth', true);
+    }
+  }, [variant]);
 
   const handleToggleLayer = useCallback((layerId: MapLayerId) => {
     const currentState = useSettingsStore.getState();
@@ -481,6 +557,9 @@ export default function MapScreen() {
         properties: {
           title: item.eventType,
           snippet: item.description,
+          severity: item.severity,
+          severityLevel: item.severityLevel,
+          fatalities: item.fatalities,
         },
         geometry: {
           type: 'Point' as const,
@@ -622,6 +701,43 @@ export default function MapScreen() {
     });
   }, []);
 
+  useEffect(() => {
+    if (!styleLoaded) {
+      setRegisteredSources(new Set());
+      return;
+    }
+
+    let cancelled = false;
+    const orderedSourceIds = [
+      ...CORE_SOURCE_IDS,
+      ...genericRenderableLayers.map((layer) => `${layer.id}-source`),
+    ];
+    setRegisteredSources(new Set());
+
+    let index = 0;
+    const registerNext = () => {
+      if (cancelled || index >= orderedSourceIds.length) {
+        return;
+      }
+      const nextId = orderedSourceIds[index];
+      if (!nextId) {
+        return;
+      }
+      setRegisteredSources((prev) => {
+        const next = new Set(prev);
+        next.add(nextId);
+        return next;
+      });
+      index += 1;
+      setTimeout(registerNext, SOURCE_REGISTRATION_INTERVAL_MS);
+    };
+    registerNext();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [genericRenderableLayers, styleLoaded]);
+
   return (
     <View style={styles.root}>
       <MapView
@@ -634,19 +750,60 @@ export default function MapScreen() {
         compassViewMargins={{ x: 16, y: insets.bottom + 88 }}
         onRegionDidChange={onRegionDidChange}
         regionDidChangeDebounceTime={250}
-        onDidFinishLoadingMap={() => setMapFailed(false)}
+        onDidFinishLoadingMap={() => {
+          setMapFailed(false);
+          setStyleLoaded(true);
+        }}
+        onDidFinishLoadingStyle={() => {
+          setStyleLoaded(true);
+          setMapFailed(false);
+        }}
         onDidFailLoadingMap={() => setMapFailed(true)}
       >
         <Camera
           ref={cameraRef}
-          defaultSettings={{ centerCoordinate: INITIAL_CENTER, zoomLevel: 1.3 }}
+          defaultSettings={{ centerCoordinate: INITIAL_CENTER, zoomLevel: 2.2 }}
         />
 
-        {conflictsEnabled && (
+        {styleLoaded && instabilityPolygons && registeredSources.has('cii-choropleth-source') && (
+          <ShapeSource
+            id="cii-choropleth-source"
+            shape={instabilityPolygons}
+            maxZoomLevel={16}
+          >
+            <FillLayer
+              id="cii-choropleth-fill"
+              style={{
+                ...CII_CHOROPLETH_FILL_STYLE,
+                visibility: toVisibility(ciiChoroplethEnabled || conflictsEnabled),
+              }}
+              minZoomLevel={0}
+              maxZoomLevel={14}
+            />
+          </ShapeSource>
+        )}
+
+        {styleLoaded && conflictZonePolygons && registeredSources.has('conflict-zones-source') && (
+          <ShapeSource
+            id="conflict-zones-source"
+            shape={conflictZonePolygons}
+            maxZoomLevel={16}
+          >
+            <FillLayer
+              id="conflict-zones-fill"
+              style={{ ...CONFLICT_ZONES_FILL_STYLE, visibility: toVisibility(conflictsEnabled) }}
+              minZoomLevel={0}
+              maxZoomLevel={14}
+            />
+          </ShapeSource>
+        )}
+
+        {styleLoaded && registeredSources.has('conflicts-source') && (
           <ShapeSource
             ref={conflictSourceRef}
             id="conflicts-source"
             shape={conflictFeatureCollection}
+            maxZoomLevel={16}
             cluster
             clusterRadius={40}
             clusterMaxZoomLevel={12}
@@ -657,26 +814,28 @@ export default function MapScreen() {
             <CircleLayer
               id="conflicts-clusters"
               filter={CLUSTER_FILTER}
-              style={CONFLICT_CLUSTER_STYLE}
+              style={{ ...CONFLICT_CLUSTER_STYLE, visibility: toVisibility(conflictsEnabled) }}
             />
             <SymbolLayer
               id="conflicts-cluster-count"
               filter={CLUSTER_FILTER}
-              style={CLUSTER_COUNT_STYLE}
+              style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(conflictsEnabled) }}
             />
             <CircleLayer
               id="conflicts-points"
               filter={POINT_FILTER}
-              style={CONFLICT_POINT_STYLE}
+              minZoomLevel={0}
+              style={{ ...CONFLICT_POINT_STYLE, visibility: toVisibility(conflictsEnabled) }}
             />
           </ShapeSource>
         )}
 
-        {hotspotsEnabled && (
+        {styleLoaded && registeredSources.has('hotspots-source') && (
           <ShapeSource
             ref={hotspotSourceRef}
             id="hotspots-source"
             shape={hotspotFeatureCollection}
+            maxZoomLevel={16}
             cluster
             clusterRadius={40}
             clusterMaxZoomLevel={12}
@@ -687,26 +846,27 @@ export default function MapScreen() {
             <CircleLayer
               id="hotspots-clusters"
               filter={CLUSTER_FILTER}
-              style={HOTSPOT_CLUSTER_STYLE}
+              style={{ ...HOTSPOT_CLUSTER_STYLE, visibility: toVisibility(hotspotsEnabled) }}
             />
             <SymbolLayer
               id="hotspots-cluster-count"
               filter={CLUSTER_FILTER}
-              style={CLUSTER_COUNT_STYLE}
+              style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(hotspotsEnabled) }}
             />
             <CircleLayer
               id="hotspots-points"
               filter={POINT_FILTER}
-              style={HOTSPOT_POINT_STYLE}
+              style={{ ...HOTSPOT_POINT_STYLE, visibility: toVisibility(hotspotsEnabled) }}
             />
           </ShapeSource>
         )}
 
-        {basesEnabled && (
+        {styleLoaded && registeredSources.has('bases-source') && (
           <ShapeSource
             ref={baseSourceRef}
             id="bases-source"
             shape={baseFeatureCollection}
+            maxZoomLevel={16}
             cluster
             clusterRadius={40}
             clusterMaxZoomLevel={12}
@@ -717,26 +877,27 @@ export default function MapScreen() {
             <CircleLayer
               id="bases-clusters"
               filter={CLUSTER_FILTER}
-              style={BASE_CLUSTER_STYLE}
+              style={{ ...BASE_CLUSTER_STYLE, visibility: toVisibility(basesEnabled) }}
             />
             <SymbolLayer
               id="bases-cluster-count"
               filter={CLUSTER_FILTER}
-              style={CLUSTER_COUNT_STYLE}
+              style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(basesEnabled) }}
             />
             <CircleLayer
               id="bases-points"
               filter={POINT_FILTER}
-              style={BASE_POINT_STYLE}
+              style={{ ...BASE_POINT_STYLE, visibility: toVisibility(basesEnabled) }}
             />
           </ShapeSource>
         )}
 
-        {nuclearEnabled && (
+        {styleLoaded && registeredSources.has('nuclear-source') && (
           <ShapeSource
             ref={nuclearSourceRef}
             id="nuclear-source"
             shape={nuclearFeatureCollection}
+            maxZoomLevel={16}
             cluster
             clusterRadius={40}
             clusterMaxZoomLevel={12}
@@ -747,26 +908,27 @@ export default function MapScreen() {
             <CircleLayer
               id="nuclear-clusters"
               filter={CLUSTER_FILTER}
-              style={NUCLEAR_CLUSTER_STYLE}
+              style={{ ...NUCLEAR_CLUSTER_STYLE, visibility: toVisibility(nuclearEnabled) }}
             />
             <SymbolLayer
               id="nuclear-cluster-count"
               filter={CLUSTER_FILTER}
-              style={CLUSTER_COUNT_STYLE_DARK}
+              style={{ ...CLUSTER_COUNT_STYLE_DARK, visibility: toVisibility(nuclearEnabled) }}
             />
             <CircleLayer
               id="nuclear-points"
               filter={POINT_FILTER}
-              style={NUCLEAR_POINT_STYLE}
+              style={{ ...NUCLEAR_POINT_STYLE, visibility: toVisibility(nuclearEnabled) }}
             />
           </ShapeSource>
         )}
 
-        {earthquakesEnabled && (
+        {styleLoaded && registeredSources.has('earthquakes-source') && (
           <ShapeSource
             ref={earthquakeSourceRef}
             id="earthquakes-source"
             shape={earthquakeFeatureCollection}
+            maxZoomLevel={16}
             cluster
             clusterRadius={40}
             clusterMaxZoomLevel={12}
@@ -777,28 +939,26 @@ export default function MapScreen() {
             <CircleLayer
               id="earthquakes-clusters"
               filter={CLUSTER_FILTER}
-              style={EARTHQUAKE_CLUSTER_STYLE}
+              style={{ ...EARTHQUAKE_CLUSTER_STYLE, visibility: toVisibility(earthquakesEnabled) }}
             />
             <SymbolLayer
               id="earthquakes-cluster-count"
               filter={CLUSTER_FILTER}
-              style={CLUSTER_COUNT_STYLE}
+              style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(earthquakesEnabled) }}
             />
             <CircleLayer
               id="earthquakes-points"
               filter={POINT_FILTER}
-              style={EARTHQUAKE_POINT_STYLE}
+              style={{ ...EARTHQUAKE_POINT_STYLE, visibility: toVisibility(earthquakesEnabled) }}
             />
           </ShapeSource>
         )}
 
-        {LAYER_REGISTRY
-          .filter((layer) =>
-            layer.variants.includes(variant)
-            && !['conflicts', 'hotspots', 'bases', 'nuclear', 'natural'].includes(layer.id)
-            && Boolean(mapLayers[layer.id]),
-          )
-          .map((layer) => {
+        {styleLoaded && genericRenderableLayers.map((layer) => {
+          const sourceId = `${layer.id}-source`;
+          if (!registeredSources.has(sourceId)) {
+            return null;
+          }
             const collection = genericLayerCollections[layer.id];
             if (!collection) {
               return null;
@@ -809,8 +969,9 @@ export default function MapScreen() {
                 ref={(ref) => {
                   genericSourceRefs.current[layer.id] = ref;
                 }}
-                id={`${layer.id}-source`}
+                id={sourceId}
                 shape={collection}
+                maxZoomLevel={16}
                 cluster
                 clusterRadius={36}
                 clusterMaxZoomLevel={12}
@@ -818,12 +979,24 @@ export default function MapScreen() {
                   handleClusterPress({ current: genericSourceRefs.current[layer.id] ?? null }, event);
                 }}
               >
-                <CircleLayer id={`${layer.id}-clusters`} filter={CLUSTER_FILTER} style={GENERIC_CLUSTER_STYLE} />
-                <SymbolLayer id={`${layer.id}-cluster-count`} filter={CLUSTER_FILTER} style={CLUSTER_COUNT_STYLE} />
+                <CircleLayer
+                  id={`${layer.id}-clusters`}
+                  filter={CLUSTER_FILTER}
+                  style={{ ...GENERIC_CLUSTER_STYLE, visibility: toVisibility(Boolean(mapLayers[layer.id])) }}
+                />
+                <SymbolLayer
+                  id={`${layer.id}-cluster-count`}
+                  filter={CLUSTER_FILTER}
+                  style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(Boolean(mapLayers[layer.id])) }}
+                />
                 <CircleLayer
                   id={`${layer.id}-points`}
                   filter={POINT_FILTER}
-                  style={{ ...GENERIC_POINT_STYLE, circleColor: layer.color }}
+                  style={{
+                    ...GENERIC_POINT_STYLE,
+                    circleColor: layer.color,
+                    visibility: toVisibility(Boolean(mapLayers[layer.id])),
+                  }}
                 />
               </ShapeSource>
             );
