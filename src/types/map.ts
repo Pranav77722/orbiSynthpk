@@ -4,7 +4,7 @@ export interface GeoPoint {
   label?: string;
 }
 
-export type TimeWindow = '1h' | '6h' | '24h' | '48h' | '7d';
+export type TimeWindow = '1h' | '6h' | '24h' | '48h' | '7d' | 'all';
 
 export type RegionPresetId =
   | 'global'
@@ -13,8 +13,7 @@ export type RegionPresetId =
   | 'europe'
   | 'middle-east'
   | 'africa'
-  | 'asia-pacific'
-  | 'indo-pacific';
+  | 'asia';
 
 export interface RegionPreset {
   id: RegionPresetId;

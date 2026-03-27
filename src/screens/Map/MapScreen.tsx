@@ -10,9 +10,12 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { useRoute, type RouteProp } from '@react-navigation/native';
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
@@ -40,6 +43,7 @@ import { COLORS, RADIUS, SPACING, TYPOGRAPHY } from '@/theme';
 import {
   LAYER_REGISTRY,
   getGroupedLayersForVariant,
+  getLayerMinZoom,
   getLayerDefinition,
 } from '@/data/layerRegistry';
 import { REGION_PRESETS } from '@/data/regionPresets';
@@ -56,7 +60,9 @@ import {
 } from '@/hooks/useMapLayers';
 import { useMapStore } from '@/store/mapStore';
 import { useSettingsStore } from '@/store/settingsStore';
-import type { MapLayerId } from '@/types';
+import { inWindow } from '@/utils/timeUtils';
+import type { MapStackParamList } from '@/navigation/RootNavigator';
+import type { MapLayerId, TimeWindow } from '@/types';
 
 interface RegionEventPayload {
   geometry?: {
@@ -79,6 +85,16 @@ interface GenericLayerPoint {
   snippet: string;
   lat: number;
   lon: number;
+}
+
+function markerSymbolForLayer(layerId: MapLayerId): '▲' | '■' | '●' {
+  if (layerId === 'bases' || layerId === 'military-bases' || layerId === 'spaceports') {
+    return '▲';
+  }
+  if (layerId === 'datacenters') {
+    return '■';
+  }
+  return '●';
 }
 
 const DARK_BASEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/dark';
@@ -154,8 +170,14 @@ const BASE_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#1565C0',
   circleRadius: 6.5,
   circleOpacity: 0.9,
-  circleStrokeWidth: 1.5,
-  circleStrokeColor: 'rgba(21,101,192,0.35)',
+  circleStrokeWidth: 2,
+  circleStrokeColor: '#FFFFFF',
+};
+const BASE_POINT_SYMBOL_STYLE: SymbolLayerStyle = {
+  textField: '▲',
+  textSize: 11,
+  textColor: '#3B82F6',
+  textAllowOverlap: true,
 };
 const NUCLEAR_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#B2FF59', 5, '#AEEA00', 10, '#76FF03'] as const,
@@ -165,11 +187,17 @@ const NUCLEAR_CLUSTER_STYLE: CircleLayerStyle = {
   circleStrokeColor: 'rgba(0,0,0,0.3)',
 };
 const NUCLEAR_POINT_STYLE: CircleLayerStyle = {
-  circleColor: '#AEEA00',
+  circleColor: '#FDE047',
   circleRadius: 7,
   circleOpacity: 0.95,
-  circleStrokeWidth: 1.5,
-  circleStrokeColor: 'rgba(174,234,0,0.4)',
+  circleStrokeWidth: 2,
+  circleStrokeColor: '#FFFFFF',
+};
+const NUCLEAR_POINT_SYMBOL_STYLE: SymbolLayerStyle = {
+  textField: '☢',
+  textSize: 11,
+  textColor: '#FDE047',
+  textAllowOverlap: true,
 };
 const EARTHQUAKE_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#A855F7', 5, '#7C3AED', 10, '#5B21B6'] as const,
@@ -179,11 +207,17 @@ const EARTHQUAKE_CLUSTER_STYLE: CircleLayerStyle = {
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const EARTHQUAKE_POINT_STYLE: CircleLayerStyle = {
-  circleColor: '#7C3AED',
+  circleColor: '#9333EA',
   circleRadius: 7,
   circleOpacity: 0.9,
-  circleStrokeWidth: 1.5,
-  circleStrokeColor: 'rgba(124,58,237,0.35)',
+  circleStrokeWidth: 2,
+  circleStrokeColor: '#FFFFFF',
+};
+const GENERIC_SYMBOL_STYLE: SymbolLayerStyle = {
+  textField: ['coalesce', ['get', 'markerSymbol'], '●'] as const,
+  textSize: 11,
+  textColor: ['coalesce', ['get', 'markerColor'], '#94a3b8'] as const,
+  textAllowOverlap: true,
 };
 const GENERIC_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#64748b', 5, '#475569', 10, '#334155'] as const,
@@ -196,11 +230,11 @@ const GENERIC_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#94a3b8',
   circleRadius: 5,
   circleOpacity: 0.8,
-  circleStrokeWidth: 1,
-  circleStrokeColor: 'rgba(148,163,184,0.35)',
+  circleStrokeWidth: 1.5,
+  circleStrokeColor: '#FFFFFF',
 };
 const HAPTIC_OPTIONS = {
-  enableVibrateFallback: true,
+  enableVibrateFallback: false,
   ignoreAndroidSystemSettings: false,
 } as const;
 const CONFLICT_ZONES_FILL_STYLE: FillLayerStyle = {
@@ -225,6 +259,7 @@ const CII_CHOROPLETH_FILL_STYLE: FillLayerStyle = {
 };
 const PRESET_BAR_VARIANTS = new Set<string>(['full', 'tech', 'finance']);
 const SOURCE_REGISTRATION_INTERVAL_MS = 30;
+const TIME_WINDOWS: TimeWindow[] = ['1h', '6h', '24h', '48h', '7d', 'all'];
 const CORE_SOURCE_IDS = [
   'cii-choropleth-source',
   'conflict-zones-source',
@@ -235,6 +270,22 @@ const CORE_SOURCE_IDS = [
   'earthquakes-source',
 ] as const;
 
+type LegendItem = {
+  label: string;
+  symbol: 'circle' | 'triangle' | 'square' | 'nuclear';
+  color: string;
+};
+
+const LEGEND_ITEMS: LegendItem[] = [
+  { label: 'High Alert', symbol: 'circle', color: '#ef4444' },
+  { label: 'Elevated', symbol: 'circle', color: '#fb923c' },
+  { label: 'Monitoring', symbol: 'circle', color: '#facc15' },
+  { label: 'Base', symbol: 'triangle', color: '#3b82f6' },
+  { label: 'Nuclear', symbol: 'nuclear', color: '#fde047' },
+  { label: 'Datacenter', symbol: 'square', color: '#a855f7' },
+  { label: 'Aircraft', symbol: 'circle', color: '#9333ea' },
+];
+
 function isValidCoordinate(lat: number | undefined, lon: number | undefined): lat is number {
   return typeof lat === 'number'
     && typeof lon === 'number'
@@ -244,6 +295,17 @@ function isValidCoordinate(lat: number | undefined, lon: number | undefined): la
     && lat >= -90
     && lon <= 180
     && lon >= -180;
+}
+
+function toTimestampMs(value: string | number | undefined): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const parsed = new Date(value).getTime();
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
 }
 
 function toVisibility(enabled: boolean): 'visible' | 'none' {
@@ -266,6 +328,183 @@ function ActiveLayersBadge({ count }: { count: number }) {
   return (
     <View style={badgeStyles.badge}>
       <Text style={badgeStyles.text}>{count} active</Text>
+    </View>
+  );
+}
+
+const areTimeWindowOverlayPropsEqual = (
+  prev: {
+    top: number;
+    timeWindow: TimeWindow;
+    onSelectTimeWindow: (window: TimeWindow) => void;
+  },
+  next: {
+    top: number;
+    timeWindow: TimeWindow;
+    onSelectTimeWindow: (window: TimeWindow) => void;
+  },
+) =>
+  prev.top === next.top
+  && prev.timeWindow === next.timeWindow
+  && prev.onSelectTimeWindow === next.onSelectTimeWindow;
+
+const TimeWindowOverlay = React.memo(({
+  top,
+  timeWindow,
+  onSelectTimeWindow,
+}: {
+  top: number;
+  timeWindow: TimeWindow;
+  onSelectTimeWindow: (window: TimeWindow) => void;
+}) => (
+  <View style={[styles.timeWindowBar, { top }]}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.timeWindowContent}
+    >
+      {TIME_WINDOWS.map((window) => {
+        const active = window === timeWindow;
+        return (
+          <TouchableOpacity
+            key={window}
+            onPress={() => onSelectTimeWindow(window)}
+            style={[styles.timeWindowChip, active && styles.timeWindowChipActive]}
+            activeOpacity={0.82}
+          >
+            <Text style={[styles.timeWindowChipText, active && styles.timeWindowChipTextActive]}>
+              {window.toUpperCase()}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </ScrollView>
+  </View>
+), areTimeWindowOverlayPropsEqual);
+
+const areRegionPresetPropsEqual = (
+  prev: {
+    bottom: number;
+    showRegionPresets: boolean;
+    onMoveToPreset: (presetId: string) => void;
+  },
+  next: {
+    bottom: number;
+    showRegionPresets: boolean;
+    onMoveToPreset: (presetId: string) => void;
+  },
+) =>
+  prev.bottom === next.bottom
+  && prev.showRegionPresets === next.showRegionPresets
+  && prev.onMoveToPreset === next.onMoveToPreset;
+
+const RegionPresetsOverlay = React.memo(({
+  bottom,
+  showRegionPresets,
+  onMoveToPreset,
+}: {
+  bottom: number;
+  showRegionPresets: boolean;
+  onMoveToPreset: (presetId: string) => void;
+}) => {
+  if (!showRegionPresets) {
+    return null;
+  }
+  return (
+    <View style={[styles.presetsBar, { bottom }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsContent}>
+        {REGION_PRESETS.map((preset) => (
+          <TouchableOpacity
+            key={preset.id}
+            style={styles.presetChip}
+            onPress={() => onMoveToPreset(preset.id)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.presetChipText}>{preset.label}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}, areRegionPresetPropsEqual);
+
+const areLegendOverlayPropsEqual = (
+  prev: {
+    bottom: number;
+    compact: boolean;
+  },
+  next: {
+    bottom: number;
+    compact: boolean;
+  },
+) =>
+  prev.bottom === next.bottom
+  && prev.compact === next.compact;
+
+const LegendOverlay = React.memo(({
+  bottom,
+  compact,
+}: {
+  bottom: number;
+  compact: boolean;
+}) => (
+  <View style={[styles.legendBar, compact ? styles.legendBarCompact : styles.legendBarStandard, { bottom }]}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.legendContent}>
+      {LEGEND_ITEMS.map((item) => (
+        <View key={item.label} style={styles.legendChip}>
+          {item.symbol === 'circle' ? (
+            <View style={[styles.legendCircle, { backgroundColor: item.color, borderColor: '#FFFFFF' }]} />
+          ) : null}
+          {item.symbol === 'square' ? (
+            <View style={[styles.legendSquare, { backgroundColor: item.color, borderColor: '#FFFFFF' }]} />
+          ) : null}
+          {item.symbol === 'triangle' ? (
+            <View style={[styles.legendTriangle, { borderBottomColor: item.color }]} />
+          ) : null}
+          {item.symbol === 'nuclear' ? (
+            <Text style={[styles.legendNuclear, { color: item.color }]}>☢</Text>
+          ) : null}
+          <Text style={styles.legendLabel}>{item.label}</Text>
+        </View>
+      ))}
+    </ScrollView>
+  </View>
+), areLegendOverlayPropsEqual);
+
+const areLayersFabPropsEqual = (
+  prev: {
+    bottom: number;
+    onPress: () => void;
+  },
+  next: {
+    bottom: number;
+    onPress: () => void;
+  },
+) =>
+  prev.bottom === next.bottom
+  && prev.onPress === next.onPress;
+
+const LayersFabOverlay = React.memo(({
+  bottom,
+  onPress,
+}: {
+  bottom: number;
+  onPress: () => void;
+}) => (
+  <TouchableOpacity style={[styles.fab, { bottom }]} onPress={onPress}>
+    <Text style={styles.fabText}>Layers</Text>
+  </TouchableOpacity>
+), areLayersFabPropsEqual);
+
+function UtcClockOverlay({ top }: { top: number }) {
+  const [utcNow, setUtcNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setUtcNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <View style={[styles.utcClock, { top }]}>
+      <Text style={styles.utcClockText}>{utcNow.toISOString().replace('T', ' ').slice(0, 19)} UTC</Text>
     </View>
   );
 }
@@ -305,9 +544,23 @@ function LayerPanel({
 }) {
   const mapLayers = useSettingsStore((s) => s.mapLayers);
   const variant = useSettingsStore((s) => s.variant);
+  const [search, setSearch] = useState('');
   const grouped = useMemo(() => getGroupedLayersForVariant(variant), [variant]);
   const insets = useSafeAreaInsets();
   const snapPoints = useMemo(() => SHEET_SNAP_POINTS, []);
+  const searchNormalized = search.trim().toLowerCase();
+  const filteredGrouped = useMemo(
+    () => grouped
+      .map((section) => ({
+        ...section,
+        items: section.items.filter((item) =>
+          item.displayName.toLowerCase().includes(searchNormalized)
+          || item.id.toLowerCase().includes(searchNormalized),
+        ),
+      }))
+      .filter((section) => section.items.length > 0),
+    [grouped, searchNormalized],
+  );
 
   const activeTotal = useMemo(
     () => grouped.reduce(
@@ -357,7 +610,16 @@ function LayerPanel({
       </View>
 
       <BottomSheetScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
-        {grouped.map(({ group, label, items }) => {
+        <View style={layerStyles.searchWrap}>
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search layers..."
+            placeholderTextColor="#50506A"
+            style={layerStyles.searchInput}
+          />
+        </View>
+        {filteredGrouped.map(({ group, label, items }) => {
           const activeCount = items.filter((item) => Boolean(mapLayers[item.id])).length;
           return (
             <View key={group}>
@@ -381,7 +643,7 @@ function LayerPanel({
                       <Text style={layerStyles.label}>{item.icon}  {item.displayName}</Text>
                       <Text style={layerStyles.meta}>
                         {item.dataSource === 'dynamic' ? '⚡ Live' : '📁 Static'}
-                        {item.defaultZoom != null ? `  ·  Zoom ≥ ${item.defaultZoom}` : ''}
+                        {`  ·  Zoom ≥ ${getLayerMinZoom(item)}`}
                       </Text>
                     </View>
                     <Switch
@@ -400,21 +662,39 @@ function LayerPanel({
             </View>
           );
         })}
+        {filteredGrouped.length === 0 ? (
+          <Text style={layerStyles.emptySearchText}>No matching layers.</Text>
+        ) : null}
       </BottomSheetScrollView>
     </BottomSheet>
   );
 }
 
+const MemoizedLayerPanel = React.memo(
+  LayerPanel,
+  (prev, next) =>
+    prev.visible === next.visible
+    && prev.onClose === next.onClose
+    && prev.onToggleLayer === next.onToggleLayer,
+);
+
 export default function MapScreen() {
+  const route = useRoute<RouteProp<MapStackParamList, 'MapMain'>>();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [layerOpen, setLayerOpen] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [layerToast, setLayerToast] = useState<LayerToastState | null>(null);
   const [registeredSources, setRegisteredSources] = useState<Set<string>>(new Set());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const variant = useSettingsStore((s) => s.variant);
   const enableSatelliteMap = useSettingsStore((s) => s.enableSatelliteMap);
   const mapLayers = useSettingsStore((s) => s.mapLayers);
+  const timeWindow = useMapStore((s) => s.timeWindow);
+  const setTimeWindow = useMapStore((s) => s.setTimeWindow);
+  const is3DMode = useMapStore((s) => s.is3DMode);
+  const set3DMode = useMapStore((s) => s.set3DMode);
 
   const setCameraInStore = useMapStore((s) => s.setCamera);
 
@@ -440,12 +720,19 @@ export default function MapScreen() {
   const nuclearSourceRef = useRef<ShapeSourceRef>(null);
   const earthquakeSourceRef = useRef<ShapeSourceRef>(null);
   const genericSourceRefs = useRef<Record<string, ShapeSourceRef | null>>({});
+  const cameraDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showLayerToast = useCallback((message: string, isOn: boolean) => {
     setLayerToast({ key: Date.now(), message, isOn });
   }, []);
 
   const showRegionPresets = PRESET_BAR_VARIANTS.has(String(variant));
+  const isCompactWidth = width < 390;
+  const showBottomOverlays = !layerOpen;
+  const tabBarClearance = insets.bottom + 74;
+  const presetsBottom = tabBarClearance + 12;
+  const legendBottom = presetsBottom + (showRegionPresets ? 46 : 0);
+  const layersFabBottom = legendBottom + 62;
 
   const genericRenderableLayers = useMemo(
     () => LAYER_REGISTRY
@@ -455,6 +742,47 @@ export default function MapScreen() {
       ),
     [variant],
   );
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const rawLat = route.params?.focusLat;
+    const rawLon = route.params?.focusLon;
+    const zoom = route.params?.focusZoom ?? 5.4;
+    if (
+      typeof rawLat !== 'number'
+      || typeof rawLon !== 'number'
+      || !Number.isFinite(rawLat)
+      || !Number.isFinite(rawLon)
+      || rawLat > 90
+      || rawLat < -90
+      || rawLon > 180
+      || rawLon < -180
+      || !cameraRef.current
+    ) {
+      return;
+    }
+    const lat = rawLat;
+    const lon = rawLon;
+    cameraRef.current.setCamera({
+      centerCoordinate: [lon, lat],
+      zoomLevel: zoom,
+      pitch: is3DMode ? 45 : 0,
+      heading: is3DMode ? 20 : 0,
+      animationDuration: 450,
+      animationMode: 'easeTo',
+    });
+    setCameraInStore(lat, lon, zoom);
+  }, [
+    is3DMode,
+    route.params?.focusLat,
+    route.params?.focusLon,
+    route.params?.focusZoom,
+    setCameraInStore,
+  ]);
 
   useEffect(() => {
     const state = useSettingsStore.getState();
@@ -467,13 +795,17 @@ export default function MapScreen() {
   }, [variant]);
 
   const handleToggleLayer = useCallback((layerId: MapLayerId) => {
+    ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
     const currentState = useSettingsStore.getState();
     const currentlyEnabled = Boolean(currentState.mapLayers[layerId]);
     const nextEnabled = !currentlyEnabled;
     currentState.setMapLayer(layerId, nextEnabled);
-    ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
     showLayerToast(getLayerDefinition(layerId).displayName, nextEnabled);
   }, [showLayerToast]);
+
+  const handleCloseLayerPanel = useCallback(() => {
+    setLayerOpen(false);
+  }, []);
 
   const handleClusterPress = useCallback(
     async (
@@ -524,16 +856,39 @@ export default function MapScreen() {
       return;
     }
     const zoom = feature.properties?.zoomLevel;
-    setCameraInStore(lat, lon, typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : 2);
+    if (cameraDebounceRef.current) {
+      clearTimeout(cameraDebounceRef.current);
+    }
+    cameraDebounceRef.current = setTimeout(() => {
+      setCameraInStore(lat, lon, typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : 2);
+    }, 320);
   }, [setCameraInStore]);
 
+  useEffect(() => () => {
+    if (cameraDebounceRef.current) {
+      clearTimeout(cameraDebounceRef.current);
+    }
+  }, []);
+
   const conflictMarkers = useMemo(
-    () => (conflicts ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
-    [conflicts],
+    () =>
+      (conflicts ?? [])
+        .filter((item) => isValidCoordinate(item.lat, item.lon))
+        .filter((item) => {
+          const timestamp = toTimestampMs(item.date);
+          return timestamp == null || inWindow(timestamp, timeWindow, nowMs);
+        }),
+    [conflicts, nowMs, timeWindow],
   );
   const hotspotMarkers = useMemo(
-    () => (hotspots ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
-    [hotspots],
+    () =>
+      (hotspots ?? [])
+        .filter((item) => isValidCoordinate(item.lat, item.lon))
+        .filter((item) => {
+          const timestamp = toTimestampMs(item.timestamp);
+          return timestamp == null || inWindow(timestamp, timeWindow, nowMs);
+        }),
+    [hotspots, nowMs, timeWindow],
   );
   const baseMarkers = useMemo(
     () => (bases ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
@@ -544,8 +899,14 @@ export default function MapScreen() {
     [nuclear],
   );
   const earthquakeMarkers = useMemo(
-    () => (earthquakes ?? []).filter((item) => isValidCoordinate(item.lat, item.lon)),
-    [earthquakes],
+    () =>
+      (earthquakes ?? [])
+        .filter((item) => isValidCoordinate(item.lat, item.lon))
+        .filter((item) => {
+          const timestamp = toTimestampMs(item.date);
+          return timestamp == null || inWindow(timestamp, timeWindow, nowMs);
+        }),
+    [earthquakes, nowMs, timeWindow],
   );
 
   const conflictFeatureCollection = useMemo(
@@ -598,6 +959,8 @@ export default function MapScreen() {
         properties: {
           title: item.name,
           snippet: item.country,
+          markerSymbol: '▲',
+          markerColor: '#3b82f6',
         },
         geometry: {
           type: 'Point' as const,
@@ -617,6 +980,8 @@ export default function MapScreen() {
         properties: {
           title: item.name,
           snippet: `${item.country} · ${item.type}`,
+          markerSymbol: '☢',
+          markerColor: '#fde047',
         },
         geometry: {
           type: 'Point' as const,
@@ -673,6 +1038,8 @@ export default function MapScreen() {
         properties: {
           title: `${layer.displayName} · ${point.title}`,
           snippet: point.snippet,
+          markerSymbol: markerSymbolForLayer(layer.id),
+          markerColor: layer.id === 'flights' ? '#9333ea' : layer.color,
         },
         geometry: {
           type: 'Point' as const,
@@ -696,10 +1063,32 @@ export default function MapScreen() {
     cameraRef.current.setCamera({
       centerCoordinate: [preset.centerLng, preset.centerLat],
       zoomLevel: preset.zoom,
+      pitch: is3DMode ? 45 : 0,
+      heading: is3DMode ? 20 : 0,
       animationDuration: 500,
       animationMode: 'flyTo',
     });
-  }, []);
+  }, [is3DMode]);
+
+  const handleSelectTimeWindow = useCallback((window: TimeWindow) => {
+    ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
+    setTimeWindow(window);
+  }, [setTimeWindow]);
+
+  const handleToggleDimensionMode = useCallback(() => {
+    ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
+    const next = !is3DMode;
+    set3DMode(next);
+    const camera = useMapStore.getState().camera;
+    cameraRef.current?.setCamera({
+      centerCoordinate: [camera.longitude, camera.latitude],
+      zoomLevel: camera.zoom,
+      pitch: next ? 45 : 0,
+      heading: next ? 20 : 0,
+      animationDuration: 350,
+      animationMode: 'easeTo',
+    });
+  }, [is3DMode, set3DMode]);
 
   useEffect(() => {
     if (!styleLoaded) {
@@ -742,12 +1131,13 @@ export default function MapScreen() {
     <View style={styles.root}>
       <MapView
         style={StyleSheet.absoluteFillObject}
+        key="orbisynth-map-view"
         mapStyle={enableSatelliteMap ? SATELLITE_BASEMAP_STYLE_URL : DARK_BASEMAP_STYLE_URL}
         logoEnabled={false}
         attributionEnabled={false}
         compassEnabled
         compassViewPosition={3}
-        compassViewMargins={{ x: 16, y: insets.bottom + 88 }}
+        compassViewMargins={{ x: 16, y: layersFabBottom + 72 }}
         onRegionDidChange={onRegionDidChange}
         regionDidChangeDebounceTime={250}
         onDidFinishLoadingMap={() => {
@@ -762,7 +1152,12 @@ export default function MapScreen() {
       >
         <Camera
           ref={cameraRef}
-          defaultSettings={{ centerCoordinate: INITIAL_CENTER, zoomLevel: 2.2 }}
+          defaultSettings={{
+            centerCoordinate: INITIAL_CENTER,
+            zoomLevel: 2.2,
+            pitch: is3DMode ? 45 : 0,
+            heading: is3DMode ? 20 : 0,
+          }}
         />
 
         {styleLoaded && instabilityPolygons && registeredSources.has('cii-choropleth-source') && (
@@ -856,6 +1251,7 @@ export default function MapScreen() {
             <CircleLayer
               id="hotspots-points"
               filter={POINT_FILTER}
+              minZoomLevel={0}
               style={{ ...HOTSPOT_POINT_STYLE, visibility: toVisibility(hotspotsEnabled) }}
             />
           </ShapeSource>
@@ -884,9 +1280,16 @@ export default function MapScreen() {
               filter={CLUSTER_FILTER}
               style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(basesEnabled) }}
             />
+            <SymbolLayer
+              id="bases-points-symbol"
+              filter={POINT_FILTER}
+              minZoomLevel={0}
+              style={{ ...BASE_POINT_SYMBOL_STYLE, visibility: toVisibility(basesEnabled) }}
+            />
             <CircleLayer
               id="bases-points"
               filter={POINT_FILTER}
+              minZoomLevel={0}
               style={{ ...BASE_POINT_STYLE, visibility: toVisibility(basesEnabled) }}
             />
           </ShapeSource>
@@ -915,9 +1318,16 @@ export default function MapScreen() {
               filter={CLUSTER_FILTER}
               style={{ ...CLUSTER_COUNT_STYLE_DARK, visibility: toVisibility(nuclearEnabled) }}
             />
+            <SymbolLayer
+              id="nuclear-points-symbol"
+              filter={POINT_FILTER}
+              minZoomLevel={0}
+              style={{ ...NUCLEAR_POINT_SYMBOL_STYLE, visibility: toVisibility(nuclearEnabled) }}
+            />
             <CircleLayer
               id="nuclear-points"
               filter={POINT_FILTER}
+              minZoomLevel={0}
               style={{ ...NUCLEAR_POINT_STYLE, visibility: toVisibility(nuclearEnabled) }}
             />
           </ShapeSource>
@@ -949,6 +1359,7 @@ export default function MapScreen() {
             <CircleLayer
               id="earthquakes-points"
               filter={POINT_FILTER}
+              minZoomLevel={0}
               style={{ ...EARTHQUAKE_POINT_STYLE, visibility: toVisibility(earthquakesEnabled) }}
             />
           </ShapeSource>
@@ -989,12 +1400,23 @@ export default function MapScreen() {
                   filter={CLUSTER_FILTER}
                   style={{ ...CLUSTER_COUNT_STYLE, visibility: toVisibility(Boolean(mapLayers[layer.id])) }}
                 />
+                <SymbolLayer
+                  id={`${layer.id}-points-symbol`}
+                  filter={POINT_FILTER}
+                  minZoomLevel={getLayerMinZoom(layer)}
+                  style={{
+                    ...GENERIC_SYMBOL_STYLE,
+                    visibility: toVisibility(Boolean(mapLayers[layer.id])),
+                  }}
+                />
                 <CircleLayer
                   id={`${layer.id}-points`}
                   filter={POINT_FILTER}
+                  minZoomLevel={getLayerMinZoom(layer)}
                   style={{
                     ...GENERIC_POINT_STYLE,
                     circleColor: layer.color,
+                    circleRadius: layer.id === 'flights' ? 6.5 : layer.id === 'datacenters' ? 6 : 5,
                     visibility: toVisibility(Boolean(mapLayers[layer.id])),
                   }}
                 />
@@ -1015,38 +1437,55 @@ export default function MapScreen() {
         <LayerToast toast={layerToast} bottom={insets.bottom + 84} />
       ) : null}
 
-      {showRegionPresets ? (
-        <View style={[styles.presetsBar, { bottom: insets.bottom + 72 }]}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetsContent}>
-            {REGION_PRESETS.map((preset) => (
-              <TouchableOpacity
-                key={preset.id}
-                style={styles.presetChip}
-                onPress={() => moveToPreset(preset.id)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.presetChipText}>{preset.label}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+      <UtcClockOverlay top={insets.top + 8} />
+
+      <View style={[styles.dimensionToggleWrap, { top: insets.top + 42 }]}>
+        <TouchableOpacity
+          style={[styles.dimensionToggle, is3DMode && styles.dimensionToggleActive]}
+          onPress={handleToggleDimensionMode}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.dimensionToggleText, is3DMode && styles.dimensionToggleTextActive]}>
+            {is3DMode ? '3D' : '2D'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      <TimeWindowOverlay
+        top={insets.top + 84}
+        timeWindow={timeWindow}
+        onSelectTimeWindow={handleSelectTimeWindow}
+      />
+
+      {showBottomOverlays ? (
+        <RegionPresetsOverlay
+          bottom={presetsBottom}
+          showRegionPresets={showRegionPresets}
+          onMoveToPreset={moveToPreset}
+        />
       ) : null}
 
-      <TouchableOpacity
-        style={[styles.fab, { bottom: insets.bottom + (showRegionPresets ? 20 : 16) }]}
-        onPress={() => setLayerOpen(true)}
-      >
-        <Text style={styles.fabText}>Layers</Text>
-      </TouchableOpacity>
+      {showBottomOverlays ? (
+        <LegendOverlay bottom={legendBottom} compact={isCompactWidth} />
+      ) : null}
 
-      <LayerPanel
+      {showBottomOverlays ? (
+        <LayersFabOverlay
+          bottom={layersFabBottom}
+          onPress={() => setLayerOpen(true)}
+        />
+      ) : null}
+
+      <MemoizedLayerPanel
         visible={layerOpen}
-        onClose={() => setLayerOpen(false)}
+        onClose={handleCloseLayerPanel}
         onToggleLayer={handleToggleLayer}
       />
     </View>
   );
 }
+
+MapScreen.displayName = 'MapScreen';
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
@@ -1060,6 +1499,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2A2A3E',
     elevation: 8,
+    zIndex: 30,
   },
   fabText: {
     color: '#F0F0F8',
@@ -1082,14 +1522,93 @@ const styles = StyleSheet.create({
     fontSize: TYPOGRAPHY.xs,
     textAlign: 'center',
   },
+  utcClock: {
+    position: 'absolute',
+    left: 12,
+    backgroundColor: '#0C0C12',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    zIndex: 40,
+  },
+  utcClockText: {
+    color: '#E8E8F0',
+    fontSize: TYPOGRAPHY.xs,
+    fontFamily: 'monospace',
+  },
+  dimensionToggleWrap: {
+    position: 'absolute',
+    right: 12,
+    zIndex: 40,
+  },
+  dimensionToggle: {
+    backgroundColor: '#0C0C12',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  dimensionToggleActive: {
+    backgroundColor: 'rgba(15,244,198,0.14)',
+    borderColor: 'rgba(15,244,198,0.45)',
+  },
+  dimensionToggleText: {
+    color: '#E8E8F0',
+    fontSize: TYPOGRAPHY.xs,
+    fontWeight: TYPOGRAPHY.semibold,
+    fontFamily: 'monospace',
+  },
+  dimensionToggleTextActive: {
+    color: BRAND_CYAN,
+  },
+  timeWindowBar: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    zIndex: 35,
+  },
+  timeWindowContent: {
+    gap: 8,
+    paddingHorizontal: 2,
+  },
+  timeWindowChip: {
+    backgroundColor: '#0C0C12',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  timeWindowChipActive: {
+    backgroundColor: 'rgba(15,244,198,0.14)',
+    borderColor: 'rgba(15,244,198,0.45)',
+  },
+  timeWindowChipText: {
+    color: '#C8C8D8',
+    fontSize: TYPOGRAPHY.xs,
+    fontFamily: 'monospace',
+  },
+  timeWindowChipTextActive: {
+    color: BRAND_CYAN,
+    fontWeight: TYPOGRAPHY.semibold,
+  },
   presetsBar: {
     position: 'absolute',
     left: 12,
     right: 12,
+    zIndex: 18,
+    backgroundColor: 'rgba(12,12,18,0.92)',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 4,
   },
   presetsContent: {
     gap: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
   presetChip: {
     backgroundColor: '#0C0C12',
@@ -1104,6 +1623,71 @@ const styles = StyleSheet.create({
     color: '#E8E8F0',
     fontSize: TYPOGRAPHY.xs,
     fontWeight: TYPOGRAPHY.medium,
+  },
+  legendBar: {
+    position: 'absolute',
+    left: 12,
+    zIndex: 19,
+    backgroundColor: 'rgba(12,12,18,0.92)',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingVertical: 4,
+    paddingLeft: 4,
+  },
+  legendBarStandard: {
+    right: 92,
+  },
+  legendBarCompact: {
+    right: 80,
+  },
+  legendContent: {
+    gap: 6,
+    paddingHorizontal: 2,
+  },
+  legendChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0C0C12',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginRight: 6,
+  },
+  legendCircle: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 1.5,
+    marginRight: 5,
+  },
+  legendSquare: {
+    width: 9,
+    height: 9,
+    borderWidth: 1.5,
+    marginRight: 5,
+  },
+  legendTriangle: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 5,
+    borderRightWidth: 5,
+    borderBottomWidth: 9,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    marginRight: 5,
+  },
+  legendNuclear: {
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.bold,
+    marginRight: 5,
+  },
+  legendLabel: {
+    color: '#D8D8E8',
+    fontSize: 11,
+    fontFamily: 'monospace',
   },
 });
 
@@ -1197,6 +1781,28 @@ const layerStyles = StyleSheet.create({
     fontWeight: TYPOGRAPHY.medium,
     color: '#E8E8F0',
     letterSpacing: -0.1,
+  },
+  searchWrap: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  searchInput: {
+    backgroundColor: '#11111B',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    color: '#E8E8F0',
+    fontSize: TYPOGRAPHY.sm,
+  },
+  emptySearchText: {
+    color: '#707092',
+    textAlign: 'center',
+    fontSize: TYPOGRAPHY.sm,
+    paddingVertical: 24,
+    fontFamily: 'monospace',
   },
   meta: {
     fontSize: 11,

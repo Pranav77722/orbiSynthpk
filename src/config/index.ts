@@ -50,7 +50,9 @@ export const STORAGE_KEYS = {
   monitors: 'wm-monitors',
   feedSources: 'wm-feed-sources',
   disabledSources: 'wm-disabled-sources',
+  feedViewCategory: 'wm-feed-view-category',
   onboardingDone: 'wm-onboarding-done',
+  navIntroShown: 'nav_intro_shown',
   lastVariant: 'wm-last-variant',
   panelOrderPrefix: 'panel-order-',
 } as const;

@@ -7,11 +7,22 @@
 
 import { create } from 'zustand';
 import type { NewsItem, ClusteredEvent, VelocityMetrics } from '@/types';
+import { STORAGE_KEYS } from '@/config';
+import { getString, setString } from '@/persistence';
 
 export type FeedCategory =
   | 'all' | 'politics' | 'us' | 'europe' | 'middleeast'
   | 'africa' | 'latam' | 'asia' | 'energy' | 'tech'
   | 'markets' | 'gov' | 'thinktanks';
+
+export type FeedViewCategory =
+  | 'all'
+  | 'conflict'
+  | 'geopolitical'
+  | 'economic'
+  | 'technology'
+  | 'military'
+  | 'energy';
 
 export interface FeedFilter {
   category: FeedCategory;
@@ -42,6 +53,9 @@ interface NewsState {
   // Last successful data refresh timestamp (ISO)
   lastRefreshed: string | null;
 
+  // Feed screen UI category selection persisted across app lifecycle
+  viewCategory: FeedViewCategory;
+
   // Actions
   setFilter: (partial: Partial<FeedFilter>) => void;
   setBreakingNews: (item: NewsItem | null) => void;
@@ -50,7 +64,26 @@ interface NewsState {
   toggleSource: (sourceName: string) => void;
   setCachedItems: (items: NewsItem[]) => void;
   setLastRefreshed: (iso: string) => void;
+  setViewCategory: (category: FeedViewCategory) => void;
   resetForVariantChange: () => void;
+}
+
+const FEED_VIEW_CATEGORIES: FeedViewCategory[] = [
+  'all',
+  'conflict',
+  'geopolitical',
+  'economic',
+  'technology',
+  'military',
+  'energy',
+];
+
+function resolveInitialViewCategory(): FeedViewCategory {
+  const raw = getString(STORAGE_KEYS.feedViewCategory).trim().toLowerCase();
+  if (FEED_VIEW_CATEGORIES.includes(raw as FeedViewCategory)) {
+    return raw as FeedViewCategory;
+  }
+  return 'all';
 }
 
 export const useNewsStore = create<NewsState>()((set, _get) => ({
@@ -66,6 +99,7 @@ export const useNewsStore = create<NewsState>()((set, _get) => ({
   disabledSources: new Set<string>(),
   cachedItems: [],
   lastRefreshed: null,
+  viewCategory: resolveInitialViewCategory(),
 
   setFilter: (partial) =>
     set((s) => ({ filter: { ...s.filter, ...partial } })),
@@ -90,6 +124,11 @@ export const useNewsStore = create<NewsState>()((set, _get) => ({
   setCachedItems: (items) => set({ cachedItems: items }),
 
   setLastRefreshed: (iso) => set({ lastRefreshed: iso }),
+
+  setViewCategory: (viewCategory) => {
+    setString(STORAGE_KEYS.feedViewCategory, viewCategory);
+    set({ viewCategory });
+  },
 
   resetForVariantChange: () =>
     set({

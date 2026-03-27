@@ -27,8 +27,27 @@ import { apiGet } from '@/api/client';
 import { fetchFeedDigest, fetchAllNews } from '@/services/news/newsService';
 
 describe('newsService fallback chain', () => {
+  const rssFixture = `
+    <rss><channel>
+      <item>
+        <title>Test fallback headline</title>
+        <link>https://example.com/fallback-item</link>
+        <pubDate>Wed, 01 Jan 2025 00:00:00 GMT</pubDate>
+        <description>Fallback content for tests</description>
+      </item>
+    </channel></rss>
+  `;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    globalThis.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: async () => rssFixture,
+    } as Response) as jest.Mock;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('returns API digest on success', async () => {

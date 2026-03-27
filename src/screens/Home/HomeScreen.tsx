@@ -111,7 +111,7 @@ export default function HomeScreen() {
     navigation.navigate('CountryDetail', { countryCode: code });
   }, [navigation]);
 
-  const navigateToTab = useCallback((tab: 'Map' | 'Feed' | 'Countries' | 'Intelligence') => {
+  const navigateToTab = useCallback((tab: 'Home' | 'Map' | 'Feed' | 'Countries' | 'Intelligence') => {
     const parent = navigation.getParent();
     if (parent) {
       parent.navigate(tab as never);

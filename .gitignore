@@ -23,6 +23,7 @@ android/app/*.keystore
 .env
 .env.*
 !.env.example
+android/release-signing.properties
 
 # ── IDE / OS ──────────────────────────────────────────────────────────────────
 .DS_Store

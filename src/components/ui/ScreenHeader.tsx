@@ -74,7 +74,7 @@ export function ScreenHeader({
 
 const styles = StyleSheet.create({
   wrap: {
-    backgroundColor: colors.void,
+    backgroundColor: colors.navBackground,
   },
   container: {
     flexDirection: 'row',
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
     borderBottomWidth: 1,
-    borderBottomColor: colors.ash,
+    borderBottomColor: colors.navBorder,
   },
   left: {
     flex: 1,
@@ -104,8 +104,11 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     ...typography.micro,
-    color: colors.textMuted,
+    color: colors.navInactive,
     marginTop: 2,
+    fontSize: 10,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
   },
   titleUnderline: {
     marginTop: 2,

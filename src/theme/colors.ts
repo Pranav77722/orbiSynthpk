@@ -6,6 +6,10 @@ export const colors = {
   carbon: '#1E1E2E',
   ash: '#2A2A3E',
   smoke: '#3D3D55',
+  navBackground: '#0a0f14',
+  navBorder: '#1a2332',
+  navActive: '#00d4ff',
+  navInactive: '#4a5568',
 
   plasma: '#0FF4C6',
   plasmaFaint: 'rgba(15, 244, 198, 0.08)',

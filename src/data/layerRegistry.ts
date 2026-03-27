@@ -579,6 +579,10 @@ export function getLayerDefinition(id: MapLayerId): LayerDefinition {
   return LAYER_REGISTRY_BY_ID[id];
 }
 
+export function getLayerMinZoom(layer: LayerDefinition): number {
+  return layer.dataSource === 'dynamic' ? 0 : (layer.defaultZoom ?? 0);
+}
+
 export function getLayersForVariant(variant: VariantKey): LayerDefinition[] {
   return LAYER_REGISTRY.filter((layer) => layer.variants.includes(variant));
 }

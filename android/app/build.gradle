@@ -7,6 +7,26 @@ react {
     autolinkLibrariesWithApp()
 }
 
+def releaseSigningProps = new Properties()
+def releaseSigningFile = rootProject.file("release-signing.properties")
+if (releaseSigningFile.exists()) {
+    releaseSigningFile.withInputStream { stream ->
+        releaseSigningProps.load(stream)
+    }
+}
+
+def readSigningValue = { String key ->
+    def envValue = System.getenv(key)
+    if (envValue != null && envValue.trim()) {
+        return envValue
+    }
+    def propValue = releaseSigningProps.getProperty(key)
+    if (propValue != null && propValue.trim()) {
+        return propValue
+    }
+    return null
+}
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -31,10 +51,11 @@ android {
             keyPassword 'android'
         }
         release {
-            storeFile System.getenv("ORBISYNTH_RELEASE_STORE_FILE") ? file(System.getenv("ORBISYNTH_RELEASE_STORE_FILE")) : null
-            storePassword System.getenv("ORBISYNTH_RELEASE_STORE_PASSWORD")
-            keyAlias System.getenv("ORBISYNTH_RELEASE_KEY_ALIAS")
-            keyPassword System.getenv("ORBISYNTH_RELEASE_KEY_PASSWORD")
+            def releaseStoreFile = readSigningValue("ORBISYNTH_RELEASE_STORE_FILE")
+            storeFile releaseStoreFile ? file(releaseStoreFile) : null
+            storePassword readSigningValue("ORBISYNTH_RELEASE_STORE_PASSWORD")
+            keyAlias readSigningValue("ORBISYNTH_RELEASE_KEY_ALIAS")
+            keyPassword readSigningValue("ORBISYNTH_RELEASE_KEY_PASSWORD")
         }
     }
 

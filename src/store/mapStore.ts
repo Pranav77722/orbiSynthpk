@@ -5,7 +5,7 @@
  */
 
 import { create } from 'zustand';
-import type { MapLayers, GeoPoint } from '@/types';
+import type { MapLayers, GeoPoint, TimeWindow } from '@/types';
 
 export type MapMode = 'default' | 'country-select' | 'search-result';
 
@@ -25,6 +25,12 @@ interface MapState {
   // Layer visibility overrides beyond settings defaults
   layerOverrides: Partial<MapLayers>;
 
+  // Active map event time filter
+  timeWindow: TimeWindow;
+
+  // Visual mode toggle
+  is3DMode: boolean;
+
   // Whether the layer toggle panel is open
   layerPanelOpen: boolean;
 
@@ -39,6 +45,8 @@ interface MapState {
   setLayerPanelOpen: (open: boolean) => void;
   setFocusedCountry: (code: string | null) => void;
   setMode: (mode: MapMode) => void;
+  setTimeWindow: (window: TimeWindow) => void;
+  set3DMode: (enabled: boolean) => void;
   resetCamera: () => void;
 }
 
@@ -49,6 +57,8 @@ export const useMapStore = create<MapState>()((set) => ({
   camera: DEFAULT_CAMERA,
   selectedPoint: null,
   layerOverrides: {},
+  timeWindow: '24h',
+  is3DMode: false,
   layerPanelOpen: false,
   focusedCountryCode: null,
 
@@ -68,6 +78,10 @@ export const useMapStore = create<MapState>()((set) => ({
   setFocusedCountry: (code) => set({ focusedCountryCode: code }),
 
   setMode: (mode) => set({ activeMode: mode }),
+
+  setTimeWindow: (window) => set({ timeWindow: window }),
+
+  set3DMode: (enabled) => set({ is3DMode: enabled }),
 
   resetCamera: () => set({ camera: DEFAULT_CAMERA, selectedPoint: null, activeMode: 'default' }),
 }));

@@ -47,8 +47,12 @@ const styles = StyleSheet.create({
   },
   title: {
     ...typography.labelL,
-    color: colors.textPrimary,
+    color: colors.navActive,
     flex: 1,
+    fontSize: 10,
+    fontWeight: '500',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
   },
   right: {
     flexDirection: 'row',

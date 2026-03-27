@@ -13,13 +13,14 @@ import { formatRelativeTime } from '@/utils/timeUtils';
 interface NewsCardProps {
   item: NewsItem;
   onPress: (item: NewsItem) => void;
+  onJumpToMap?: (item: NewsItem) => void;
   showSource?: boolean;
   compact?: boolean;
 }
 
-function NewsCardComponent({ item, onPress, showSource = true, compact = false }: NewsCardProps) {
+function NewsCardComponent({ item, onPress, onJumpToMap, showSource = true, compact = false }: NewsCardProps) {
   if (!compact) {
-    return <ArticleCard item={item} onPress={onPress} />;
+    return <ArticleCard item={item} onPress={onPress} onJumpToMap={onJumpToMap} />;
   }
 
   return (

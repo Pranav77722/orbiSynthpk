@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { colors, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import type { NewsItem } from '@/types';
 import { GlassCard, type CardSeverity } from './GlassCard';
 import { ThreatBadge, type ThreatBadgeLevel } from './ThreatBadge';
@@ -11,6 +11,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 interface ArticleCardProps {
   item: NewsItem;
   onPress: (item: NewsItem) => void;
+  onJumpToMap?: (item: NewsItem) => void;
 }
 
 function toSeverity(item: NewsItem): CardSeverity {
@@ -41,11 +42,12 @@ function toBadgeLevel(item: NewsItem): ThreatBadgeLevel | null {
   return null;
 }
 
-export function ArticleCard({ item, onPress }: ArticleCardProps) {
+export function ArticleCard({ item, onPress, onJumpToMap }: ArticleCardProps) {
   const severity = toSeverity(item);
   const badgeLevel = toBadgeLevel(item);
   const showPropagandaRiskBadges = useSettingsStore((s) => s.showPropagandaRiskBadges);
   const showPropagandaBadge = showPropagandaRiskBadges && item.propagandaRisk === 'high';
+  const hasGeo = Number.isFinite(item.lat) && Number.isFinite(item.lon);
 
   return (
     <GlassCard severity={severity} style={styles.card}>
@@ -61,6 +63,17 @@ export function ArticleCard({ item, onPress }: ArticleCardProps) {
           <View style={styles.bottomRow}>
             {badgeLevel ? <ThreatBadge level={badgeLevel} /> : null}
             {showPropagandaBadge ? <ThreatBadge level="propaganda" /> : null}
+          </View>
+        ) : null}
+        {hasGeo && onJumpToMap ? (
+          <View style={styles.jumpRow}>
+            <TouchableOpacity
+              onPress={() => onJumpToMap(item)}
+              style={styles.jumpBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.jumpText}>Jump to map</Text>
+            </TouchableOpacity>
           </View>
         ) : null}
       </TouchableOpacity>
@@ -97,5 +110,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  jumpRow: {
+    marginTop: 8,
+    flexDirection: 'row',
+  },
+  jumpBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.plasmaMid,
+    backgroundColor: colors.plasmaFaint,
+  },
+  jumpText: {
+    ...typography.labelS,
+    color: colors.plasma,
   },
 });
