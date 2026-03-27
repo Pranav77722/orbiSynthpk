@@ -2,9 +2,9 @@
 
 A production-grade React Native Android app built from the intelligence architecture of [Orbisynth / WorldMonitor](https://github.com/koala73/worldmonitor).
 
-This README is aligned to the **current mobile codebase** (release `v1.0.2`) and reflects the completed P1-P3 migration sweep plus the map-render regression fixes.
+This README is aligned to the **current mobile codebase** (release `v1.0.4`) and reflects the completed P1-P3 migration sweep plus the map-render regression fixes.
 
-## Release Highlights (`v1.0.2`)
+## Release Highlights (`v1.0.4`)
 
 - Restored map rendering parity with country instability choropleth + conflict-zone polygon overlays.
 - Improved conflict marker visibility using severity-based color/radius styling.
@@ -14,7 +14,7 @@ This README is aligned to the **current mobile codebase** (release `v1.0.2`) and
 - Added background refresh + breaking-news notification runtime wiring.
 - Upgraded MMKV secure storage bootstrap to Android Keystore-derived key flow.
 - Removed panel/config placeholders and wired key feature toggles into runtime behavior.
-- Expanded automated coverage (unit/integration/smoke tests) and bumped versioning to `1.0.2` (`versionCode 3`).
+- Expanded automated coverage (unit/integration/smoke tests) and bumped versioning to `1.0.4` (`versionCode 4`).
 
 ## Feature Status (Current Snapshot)
 
@@ -48,7 +48,7 @@ This README is aligned to the **current mobile codebase** (release `v1.0.2`) and
 - [x] `liveVideo` config cleanup.
 - [x] Feed source metadata/tiering expansion.
 - [x] Added automated unit/integration/smoke coverage.
-- [x] Android release hardening and `v1.0.2` version bump.
+- [x] Android release hardening and `v1.0.4` version bump.
 
 ## Remaining Operational Follow-up
 

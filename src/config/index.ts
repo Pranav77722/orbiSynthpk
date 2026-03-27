@@ -6,7 +6,7 @@
 
 import type { AppVariant } from '@/types';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.4';
 
 // Default API base — points to the live worldmonitor.app Vercel deployment.
 // Users can override this in Settings to point at a self-hosted instance.

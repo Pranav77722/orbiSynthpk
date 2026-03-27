@@ -30,6 +30,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { VariantSwitcher } from '@/components/shared/VariantSwitcher';
 import { useSettingsStore } from '@/store/settingsStore';
 import { queryClient } from '@/app/AppProviders';
+import { APP_VERSION } from '@/config';
 import { getDefaultMapLayers } from '@/config/variants';
 
 // ── Re-usable field components ──────────────────────────────────────────────
@@ -393,7 +394,7 @@ export default function SettingsScreen() {
           </GlassCard>
 
           {/* Version info */}
-          <Text style={styles.version}>Orbisynth · v1.0.2</Text>
+          <Text style={styles.version}>{`Orbisynth · v${APP_VERSION}`}</Text>
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
