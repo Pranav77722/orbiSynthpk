@@ -83,7 +83,7 @@ export interface PredictionMarket {
 
 export interface AiSummary {
   summary: string;
-  provider: 'ollama' | 'groq' | 'openrouter' | 'browser' | 'extractive' | 'cache';
+  provider: 'ollama' | 'groq' | 'openrouter' | 'nvidia' | 'browser' | 'extractive' | 'cache';
   model: string;
   cached: boolean;
   generatedAt: string;

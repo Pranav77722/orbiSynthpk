@@ -188,6 +188,8 @@ export default function SettingsScreen() {
             setEnableSatelliteMap(false);
             setSecret('groqApiKey', '');
             setSecret('openrouterApiKey', '');
+            setSecret('nvidiaApiKeyPrimary', '');
+            setSecret('nvidiaApiKeySecondary', '');
             setSecret('ollamaApiUrl', '');
             setSecret('ollamaModel', 'llama3');
             setSecret('finnhubApiKey', '');
@@ -292,6 +294,18 @@ export default function SettingsScreen() {
               onChangeText={(v) => setSecret('openrouterApiKey', v)}
             />
             <SecretInput
+              label="NVIDIA API Key (Primary)"
+              placeholder="nvapi-..."
+              value={secrets.nvidiaApiKeyPrimary ?? ''}
+              onChangeText={(v) => setSecret('nvidiaApiKeyPrimary', v)}
+            />
+            <SecretInput
+              label="NVIDIA API Key (Secondary)"
+              placeholder="nvapi-..."
+              value={secrets.nvidiaApiKeySecondary ?? ''}
+              onChangeText={(v) => setSecret('nvidiaApiKeySecondary', v)}
+            />
+            <SecretInput
               label="Ollama URL (local)"
               placeholder="http://192.168.1.x:11434"
               value={secrets.ollamaApiUrl ?? ''}
@@ -309,7 +323,7 @@ export default function SettingsScreen() {
               />
             </View>
             <Text style={styles.hint}>
-              Without API keys, AI briefs use extractive summarization. Keys are stored in encrypted local storage and never transmitted to worldmonitor.app.
+              Without API keys, AI briefs use extractive summarization. NVIDIA keys are attempted in order (primary then secondary). Keys are stored in encrypted local storage and never transmitted to worldmonitor.app.
             </Text>
           </GlassCard>
 

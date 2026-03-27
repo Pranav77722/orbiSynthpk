@@ -5,6 +5,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
   ScrollView,
   StyleSheet,
@@ -15,7 +16,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useRoute, type RouteProp } from '@react-navigation/native';
+import { useNavigation, useRoute, type CompositeNavigationProp, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import BottomSheet, {
   BottomSheetBackdrop,
   BottomSheetScrollView,
@@ -58,10 +60,11 @@ import {
   useMilitaryBases,
   useNuclearFacilities,
 } from '@/hooks/useMapLayers';
+import { useNewsDigest } from '@/hooks/useNews';
 import { useMapStore } from '@/store/mapStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { inWindow } from '@/utils/timeUtils';
-import type { MapStackParamList } from '@/navigation/RootNavigator';
+import type { MapStackParamList, RootStackParamList } from '@/navigation/RootNavigator';
 import type { MapLayerId, TimeWindow } from '@/types';
 
 interface RegionEventPayload {
@@ -77,6 +80,18 @@ interface LayerToastState {
   key: number;
   message: string;
   isOn: boolean;
+}
+
+interface MarkerPopupState {
+  key: number;
+  layer: string;
+  title: string;
+  snippet: string;
+  latitude: number;
+  longitude: number;
+  detailUrl: string;
+  detailSource?: string;
+  accentColor: string;
 }
 
 interface GenericLayerPoint {
@@ -106,21 +121,23 @@ const CLUSTER_FILTER = ['has', 'point_count'] as const;
 const POINT_FILTER = ['!', ['has', 'point_count']] as const;
 const CLUSTER_COUNT_STYLE: SymbolLayerStyle = {
   textField: ['get', 'point_count_abbreviated'] as const,
+  textFont: ['Noto Sans Regular'],
   textColor: '#FFFFFF',
   textSize: 12,
   textAllowOverlap: true,
 };
 const CLUSTER_COUNT_STYLE_DARK: SymbolLayerStyle = {
   textField: ['get', 'point_count_abbreviated'] as const,
+  textFont: ['Noto Sans Regular'],
   textColor: '#0C0C12',
   textSize: 12,
   textAllowOverlap: true,
 };
 const CONFLICT_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#FF6D00', 5, '#FF1744', 10, '#B71C1C'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 16, 5, 22, 10, 28] as const,
+  circleRadius: ['step', ['get', 'point_count'], 12, 5, 16, 10, 20] as const,
   circleOpacity: 0.85,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const CONFLICT_POINT_STYLE: CircleLayerStyle = {
@@ -135,102 +152,105 @@ const CONFLICT_POINT_STYLE: CircleLayerStyle = {
   circleRadius: [
     'step',
     ['coalesce', ['get', 'severity'], 1],
-    6,
-    2, 9,
-    3, 13,
-    4, 18,
-    5, 24,
+    4,
+    2, 6,
+    3, 8,
+    4, 11,
+    5, 14,
   ] as const,
   circleOpacity: 0.9,
-  circleStrokeWidth: 2,
+  circleStrokeWidth: 1.5,
   circleStrokeColor: '#FFFFFF',
 };
 const HOTSPOT_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#FFB300', 5, '#FF6D00', 10, '#EF6C00'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 16, 5, 22, 10, 28] as const,
+  circleRadius: ['step', ['get', 'point_count'], 12, 5, 16, 10, 20] as const,
   circleOpacity: 0.85,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const HOTSPOT_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#FF6D00',
-  circleRadius: 7,
+  circleRadius: 5,
   circleOpacity: 0.92,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(255,109,0,0.35)',
 };
 const BASE_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#0288D1', 5, '#1565C0', 10, '#0D47A1'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 15, 5, 21, 10, 27] as const,
+  circleRadius: ['step', ['get', 'point_count'], 11, 5, 15, 10, 19] as const,
   circleOpacity: 0.88,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const BASE_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#1565C0',
-  circleRadius: 6.5,
+  circleRadius: 5,
   circleOpacity: 0.9,
-  circleStrokeWidth: 2,
+  circleStrokeWidth: 1.5,
   circleStrokeColor: '#FFFFFF',
 };
 const BASE_POINT_SYMBOL_STYLE: SymbolLayerStyle = {
   textField: '▲',
+  textFont: ['Noto Sans Regular'],
   textSize: 11,
   textColor: '#3B82F6',
   textAllowOverlap: true,
 };
 const NUCLEAR_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#B2FF59', 5, '#AEEA00', 10, '#76FF03'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 15, 5, 21, 10, 27] as const,
+  circleRadius: ['step', ['get', 'point_count'], 11, 5, 15, 10, 19] as const,
   circleOpacity: 0.9,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(0,0,0,0.3)',
 };
 const NUCLEAR_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#FDE047',
-  circleRadius: 7,
+  circleRadius: 5,
   circleOpacity: 0.95,
-  circleStrokeWidth: 2,
+  circleStrokeWidth: 1.5,
   circleStrokeColor: '#FFFFFF',
 };
 const NUCLEAR_POINT_SYMBOL_STYLE: SymbolLayerStyle = {
   textField: '☢',
+  textFont: ['Noto Sans Regular'],
   textSize: 11,
   textColor: '#FDE047',
   textAllowOverlap: true,
 };
 const EARTHQUAKE_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#A855F7', 5, '#7C3AED', 10, '#5B21B6'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 15, 5, 21, 10, 27] as const,
+  circleRadius: ['step', ['get', 'point_count'], 11, 5, 15, 10, 19] as const,
   circleOpacity: 0.88,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const EARTHQUAKE_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#9333EA',
-  circleRadius: 7,
+  circleRadius: 5,
   circleOpacity: 0.9,
-  circleStrokeWidth: 2,
+  circleStrokeWidth: 1.5,
   circleStrokeColor: '#FFFFFF',
 };
 const GENERIC_SYMBOL_STYLE: SymbolLayerStyle = {
   textField: ['coalesce', ['get', 'markerSymbol'], '●'] as const,
+  textFont: ['Noto Sans Regular'],
   textSize: 11,
   textColor: ['coalesce', ['get', 'markerColor'], '#94a3b8'] as const,
   textAllowOverlap: true,
 };
 const GENERIC_CLUSTER_STYLE: CircleLayerStyle = {
   circleColor: ['step', ['get', 'point_count'], '#64748b', 5, '#475569', 10, '#334155'] as const,
-  circleRadius: ['step', ['get', 'point_count'], 14, 5, 20, 10, 26] as const,
+  circleRadius: ['step', ['get', 'point_count'], 10, 5, 14, 10, 18] as const,
   circleOpacity: 0.8,
   circleStrokeWidth: 1,
   circleStrokeColor: 'rgba(255,255,255,0.2)',
 };
 const GENERIC_POINT_STYLE: CircleLayerStyle = {
   circleColor: '#94a3b8',
-  circleRadius: 5,
+  circleRadius: 4,
   circleOpacity: 0.8,
-  circleStrokeWidth: 1.5,
+  circleStrokeWidth: 1.2,
   circleStrokeColor: '#FFFFFF',
 };
 const HAPTIC_OPTIONS = {
@@ -311,6 +331,36 @@ function toTimestampMs(value: string | number | undefined): number | null {
 function toVisibility(enabled: boolean): 'visible' | 'none' {
   return enabled ? 'visible' : 'none';
 }
+
+function normalizeExternalUrl(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return '';
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('//')) {
+    return `https:${trimmed}`;
+  }
+  if (/^[\w.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+function buildFallbackDetailsUrl(layerLabel: string, title: string, snippet: string): string {
+  const query = `${layerLabel} ${title} ${snippet}`.trim();
+  if (!query) {
+    return '';
+  }
+  return `https://www.google.com/search?q=${encodeURIComponent(query)}`;
+}
+
+type MapMainNavigation = CompositeNavigationProp<
+  NativeStackNavigationProp<MapStackParamList, 'MapMain'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 function LayerSheetHandle(_props: BottomSheetHandleProps) {
   return (
@@ -533,6 +583,69 @@ function LayerToast({ toast, bottom }: { toast: LayerToastState; bottom: number 
   );
 }
 
+function MarkerDetailPopup({
+  marker,
+  bottom,
+  onClose,
+  onViewDetails,
+}: {
+  marker: MarkerPopupState;
+  bottom: number;
+  onClose: () => void;
+  onViewDetails: () => void;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(14)).current;
+
+  useEffect(() => {
+    opacity.setValue(0);
+    translateY.setValue(14);
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+      Animated.spring(translateY, {
+        toValue: 0,
+        damping: 18,
+        stiffness: 180,
+        mass: 0.9,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [marker.key, opacity, translateY]);
+
+  return (
+    <Animated.View
+      style={[
+        markerPopupStyles.container,
+        {
+          bottom,
+          opacity,
+          transform: [{ translateY }],
+        },
+      ]}
+    >
+      <View style={markerPopupStyles.header}>
+        <View style={markerPopupStyles.headerLeft}>
+          <View style={[markerPopupStyles.dot, { backgroundColor: marker.accentColor }]} />
+          <Text style={markerPopupStyles.layerText}>{marker.layer}</Text>
+        </View>
+        <TouchableOpacity onPress={onClose} style={markerPopupStyles.closeBtn} activeOpacity={0.8}>
+          <Text style={markerPopupStyles.closeText}>✕</Text>
+        </TouchableOpacity>
+      </View>
+      <Text style={markerPopupStyles.title} numberOfLines={2}>{marker.title}</Text>
+      {!!marker.snippet && (
+        <Text style={markerPopupStyles.snippet} numberOfLines={3}>{marker.snippet}</Text>
+      )}
+      <Text style={markerPopupStyles.coordText}>
+        {marker.latitude.toFixed(2)}, {marker.longitude.toFixed(2)}
+      </Text>
+      <TouchableOpacity style={markerPopupStyles.ctaBtn} onPress={onViewDetails} activeOpacity={0.85}>
+        <Text style={markerPopupStyles.ctaText}>View Details</Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+}
+
 function LayerPanel({
   visible,
   onClose,
@@ -679,6 +792,7 @@ const MemoizedLayerPanel = React.memo(
 );
 
 export default function MapScreen() {
+  const navigation = useNavigation<MapMainNavigation>();
   const route = useRoute<RouteProp<MapStackParamList, 'MapMain'>>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -686,6 +800,7 @@ export default function MapScreen() {
   const [layerOpen, setLayerOpen] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [layerToast, setLayerToast] = useState<LayerToastState | null>(null);
+  const [selectedMarker, setSelectedMarker] = useState<MarkerPopupState | null>(null);
   const [registeredSources, setRegisteredSources] = useState<Set<string>>(new Set());
   const [nowMs, setNowMs] = useState(() => Date.now());
   const variant = useSettingsStore((s) => s.variant);
@@ -712,6 +827,7 @@ export default function MapScreen() {
   const { data: bases } = useMilitaryBases();
   const { data: nuclear } = useNuclearFacilities();
   const { data: earthquakes } = useEarthquakes();
+  const { data: newsDigest } = useNewsDigest();
 
   const cameraRef = useRef<CameraRef>(null);
   const conflictSourceRef = useRef<ShapeSourceRef>(null);
@@ -729,10 +845,11 @@ export default function MapScreen() {
   const showRegionPresets = PRESET_BAR_VARIANTS.has(String(variant));
   const isCompactWidth = width < 390;
   const showBottomOverlays = !layerOpen;
-  const tabBarClearance = insets.bottom + 74;
-  const presetsBottom = tabBarClearance + 12;
-  const legendBottom = presetsBottom + (showRegionPresets ? 46 : 0);
-  const layersFabBottom = legendBottom + 62;
+  const tabBarClearance = insets.bottom + 8;
+  const legendBottom = tabBarClearance;
+  const presetsBottom = legendBottom + (showRegionPresets ? 46 : 0);
+  const layersFabBottom = (showRegionPresets ? presetsBottom : legendBottom) + 62;
+  const markerPopupBottom = (showRegionPresets ? presetsBottom : legendBottom) + 58;
 
   const genericRenderableLayers = useMemo(
     () => LAYER_REGISTRY
@@ -807,6 +924,32 @@ export default function MapScreen() {
     setLayerOpen(false);
   }, []);
 
+  const handleCloseMarkerPopup = useCallback(() => {
+    setSelectedMarker(null);
+  }, []);
+
+  const handleOpenMarkerDetails = useCallback(async () => {
+    if (!selectedMarker?.detailUrl) {
+      Alert.alert('Details Unavailable', 'Detailed article link is not available for this marker.');
+      return;
+    }
+    const normalized = normalizeExternalUrl(selectedMarker.detailUrl);
+    if (!normalized) {
+      Alert.alert('Missing Link', 'No valid details link is available for this marker.');
+      return;
+    }
+    try {
+      navigation.navigate('NewsDetail', {
+        link: normalized,
+        title: selectedMarker.title,
+        source: selectedMarker.detailSource ?? selectedMarker.layer,
+      });
+    } catch (error) {
+      console.error('[MapScreen] failed opening marker details screen:', error);
+      Alert.alert('Unable to Open Details', 'Please try again.');
+    }
+  }, [navigation, selectedMarker]);
+
   const handleClusterPress = useCallback(
     async (
       sourceRef: { current: ShapeSourceRef | null },
@@ -834,6 +977,51 @@ export default function MapScreen() {
       }
     },
     [],
+  );
+
+  const handleSourcePress = useCallback(
+    async (
+      sourceRef: { current: ShapeSourceRef | null },
+      event: OnPressEvent,
+      layerLabel: string,
+      accentColor: string,
+    ) => {
+      const feature = event.features[0];
+      if (!feature) {
+        return;
+      }
+      const properties = (feature.properties ?? {}) as Record<string, unknown>;
+      const isCluster = properties.cluster === true && typeof properties.cluster_id === 'number';
+      if (isCluster) {
+        await handleClusterPress(sourceRef, event);
+        return;
+      }
+
+      const title = typeof properties.title === 'string' && properties.title.trim().length > 0
+        ? properties.title
+        : 'Map Signal';
+      const snippet = typeof properties.snippet === 'string' ? properties.snippet : '';
+      const featureLink =
+        (typeof properties.url === 'string' && properties.url)
+        || (typeof properties.link === 'string' && properties.link)
+        || (typeof properties.sourceUrl === 'string' && properties.sourceUrl)
+        || '';
+      const detailSource = typeof properties.source === 'string' ? properties.source : undefined;
+      const detailUrl = featureLink || buildFallbackDetailsUrl(layerLabel, title, snippet);
+      setSelectedMarker({
+        key: Date.now(),
+        layer: layerLabel,
+        title,
+        snippet,
+        latitude: event.coordinates.latitude,
+        longitude: event.coordinates.longitude,
+        detailUrl,
+        detailSource,
+        accentColor,
+      });
+      ReactNativeHapticFeedback.trigger('impactLight', HAPTIC_OPTIONS);
+    },
+    [handleClusterPress],
   );
 
   const onRegionDidChange = useCallback((feature: RegionEventPayload) => {
@@ -907,6 +1095,18 @@ export default function MapScreen() {
           return timestamp == null || inWindow(timestamp, timeWindow, nowMs);
         }),
     [earthquakes, nowMs, timeWindow],
+  );
+
+  const newsMarkers = useMemo(
+    () =>
+      (newsDigest?.items ?? [])
+        .filter((item) => isValidCoordinate(item.lat, item.lon))
+        .filter((item) => {
+          const timestamp = toTimestampMs(item.timestamp ?? item.publishedAt ?? item.pubDate);
+          return timestamp == null || inWindow(timestamp, timeWindow, nowMs);
+        })
+        .slice(0, 350),
+    [newsDigest?.items, nowMs, timeWindow],
   );
 
   const conflictFeatureCollection = useMemo(
@@ -1024,7 +1224,12 @@ export default function MapScreen() {
     const collections: Record<string, { type: 'FeatureCollection'; features: Array<{
       type: 'Feature';
       id: string;
-      properties: { title: string; snippet: string };
+      properties: {
+        title: string;
+        snippet: string;
+        source?: string;
+        link?: string;
+      };
       geometry: { type: 'Point'; coordinates: [number, number] };
     }> }> = {};
 
@@ -1032,20 +1237,37 @@ export default function MapScreen() {
       if (['conflicts', 'hotspots', 'bases', 'nuclear', 'natural'].includes(layer.id)) {
         continue;
       }
-      const features = basePoints.map((point) => ({
-        type: 'Feature' as const,
-        id: `${layer.id}-${point.id}`,
-        properties: {
-          title: `${layer.displayName} · ${point.title}`,
-          snippet: point.snippet,
-          markerSymbol: markerSymbolForLayer(layer.id),
-          markerColor: layer.id === 'flights' ? '#9333ea' : layer.color,
-        },
-        geometry: {
-          type: 'Point' as const,
-          coordinates: [point.lon, point.lat] as [number, number],
-        },
-      }));
+      const features = layer.id === 'news'
+        ? newsMarkers.map((item, index) => ({
+          type: 'Feature' as const,
+          id: item.id ?? `news-marker-${index}`,
+          properties: {
+            title: item.title,
+            snippet: `${item.source}${item.locationName ? ` · ${item.locationName}` : ''}`,
+            source: item.source,
+            link: item.link,
+            markerSymbol: '●',
+            markerColor: layer.color,
+          },
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [item.lon!, item.lat!] as [number, number],
+          },
+        }))
+        : basePoints.map((point) => ({
+          type: 'Feature' as const,
+          id: `${layer.id}-${point.id}`,
+          properties: {
+            title: `${layer.displayName} · ${point.title}`,
+            snippet: point.snippet,
+            markerSymbol: markerSymbolForLayer(layer.id),
+            markerColor: layer.id === 'flights' ? '#9333ea' : layer.color,
+          },
+          geometry: {
+            type: 'Point' as const,
+            coordinates: [point.lon, point.lat] as [number, number],
+          },
+        }));
       collections[layer.id] = {
         type: 'FeatureCollection' as const,
         features,
@@ -1053,7 +1275,7 @@ export default function MapScreen() {
     }
 
     return collections;
-  }, []);
+  }, [newsMarkers]);
 
   const moveToPreset = useCallback((presetId: string) => {
     const preset = REGION_PRESETS.find((item) => item.id === presetId);
@@ -1203,7 +1425,7 @@ export default function MapScreen() {
             clusterRadius={40}
             clusterMaxZoomLevel={12}
             onPress={(event) => {
-              handleClusterPress(conflictSourceRef, event);
+              void handleSourcePress(conflictSourceRef, event, 'Conflict', '#ef4444');
             }}
           >
             <CircleLayer
@@ -1235,7 +1457,7 @@ export default function MapScreen() {
             clusterRadius={40}
             clusterMaxZoomLevel={12}
             onPress={(event) => {
-              handleClusterPress(hotspotSourceRef, event);
+              void handleSourcePress(hotspotSourceRef, event, 'Hotspot', '#fb923c');
             }}
           >
             <CircleLayer
@@ -1267,7 +1489,7 @@ export default function MapScreen() {
             clusterRadius={40}
             clusterMaxZoomLevel={12}
             onPress={(event) => {
-              handleClusterPress(baseSourceRef, event);
+              void handleSourcePress(baseSourceRef, event, 'Military Base', '#3b82f6');
             }}
           >
             <CircleLayer
@@ -1305,7 +1527,7 @@ export default function MapScreen() {
             clusterRadius={40}
             clusterMaxZoomLevel={12}
             onPress={(event) => {
-              handleClusterPress(nuclearSourceRef, event);
+              void handleSourcePress(nuclearSourceRef, event, 'Nuclear', '#fde047');
             }}
           >
             <CircleLayer
@@ -1343,7 +1565,7 @@ export default function MapScreen() {
             clusterRadius={40}
             clusterMaxZoomLevel={12}
             onPress={(event) => {
-              handleClusterPress(earthquakeSourceRef, event);
+              void handleSourcePress(earthquakeSourceRef, event, 'Natural', '#9333ea');
             }}
           >
             <CircleLayer
@@ -1387,7 +1609,12 @@ export default function MapScreen() {
                 clusterRadius={36}
                 clusterMaxZoomLevel={12}
                 onPress={(event) => {
-                  handleClusterPress({ current: genericSourceRefs.current[layer.id] ?? null }, event);
+                  void handleSourcePress(
+                    { current: genericSourceRefs.current[layer.id] ?? null },
+                    event,
+                    layer.displayName,
+                    layer.color,
+                  );
                 }}
               >
                 <CircleLayer
@@ -1416,7 +1643,7 @@ export default function MapScreen() {
                   style={{
                     ...GENERIC_POINT_STYLE,
                     circleColor: layer.color,
-                    circleRadius: layer.id === 'flights' ? 6.5 : layer.id === 'datacenters' ? 6 : 5,
+                    circleRadius: layer.id === 'flights' ? 5.5 : layer.id === 'datacenters' ? 5 : 4,
                     visibility: toVisibility(Boolean(mapLayers[layer.id])),
                   }}
                 />
@@ -1435,6 +1662,15 @@ export default function MapScreen() {
 
       {layerToast ? (
         <LayerToast toast={layerToast} bottom={insets.bottom + 84} />
+      ) : null}
+
+      {selectedMarker ? (
+        <MarkerDetailPopup
+          marker={selectedMarker}
+          bottom={markerPopupBottom}
+          onClose={handleCloseMarkerPopup}
+          onViewDetails={handleOpenMarkerDetails}
+        />
       ) : null}
 
       <UtcClockOverlay top={insets.top + 8} />
@@ -1636,10 +1872,10 @@ const styles = StyleSheet.create({
     paddingLeft: 4,
   },
   legendBarStandard: {
-    right: 92,
+    right: 12,
   },
   legendBarCompact: {
-    right: 80,
+    right: 12,
   },
   legendContent: {
     gap: 6,
@@ -1877,5 +2113,85 @@ const toastStyles = StyleSheet.create({
     fontSize: 12,
     color: '#D0D0E0',
     fontWeight: TYPOGRAPHY.medium,
+  },
+});
+
+const markerPopupStyles = StyleSheet.create({
+  container: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    zIndex: 38,
+    backgroundColor: 'rgba(12,12,18,0.96)',
+    borderColor: '#2A2A3E',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dot: {
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  layerText: {
+    color: '#A8A8BC',
+    fontSize: 11,
+    fontFamily: 'monospace',
+  },
+  closeBtn: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  closeText: {
+    color: '#7A7A90',
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.bold,
+  },
+  title: {
+    color: '#F0F0F8',
+    fontSize: 14,
+    fontWeight: TYPOGRAPHY.semibold,
+    marginBottom: 4,
+  },
+  snippet: {
+    color: '#C8C8D8',
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 6,
+  },
+  coordText: {
+    color: '#8F8FA5',
+    fontSize: 11,
+    fontFamily: 'monospace',
+  },
+  ctaBtn: {
+    marginTop: 8,
+    alignSelf: 'flex-start',
+    borderWidth: 1,
+    borderColor: 'rgba(15,244,198,0.45)',
+    backgroundColor: 'rgba(15,244,198,0.14)',
+    borderRadius: RADIUS.full,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  ctaText: {
+    color: BRAND_CYAN,
+    fontSize: 12,
+    fontWeight: TYPOGRAPHY.semibold,
+    fontFamily: 'monospace',
   },
 });

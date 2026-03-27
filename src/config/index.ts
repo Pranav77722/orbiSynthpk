@@ -45,6 +45,8 @@ export const STORAGE_KEYS = {
   theme: 'wm-theme',
   groqApiKey: 'wm-groq-api-key',
   openrouterApiKey: 'wm-openrouter-api-key',
+  nvidiaApiKeyPrimary: 'wm-nvidia-api-key-primary',
+  nvidiaApiKeySecondary: 'wm-nvidia-api-key-secondary',
   ollamaApiUrl: 'wm-ollama-api-url',
   ollamaModel: 'wm-ollama-model',
   monitors: 'wm-monitors',

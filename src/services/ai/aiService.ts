@@ -19,7 +19,7 @@ import axios from 'axios';
 import type { AiSummary, AppVariant } from '@/types';
 import { getVariantConfig } from '@/config/variants';
 
-export type SummarizationProvider = 'ollama' | 'groq' | 'openrouter' | 'extractive';
+export type SummarizationProvider = 'ollama' | 'groq' | 'openrouter' | 'nvidia' | 'extractive';
 
 export interface SummarizeOptions {
   headlines: string[];
@@ -99,6 +99,57 @@ async function tryOpenRouter(options: SummarizeOptions, apiKey: string): Promise
   }
 }
 
+// ── NVIDIA provider (sequential key failover) ─────────────────────────────
+
+async function tryNvidia(options: SummarizeOptions, apiKeys: string[]): Promise<AiSummary | null> {
+  const normalizedKeys = apiKeys.map((k) => k.trim()).filter(Boolean);
+  if (!normalizedKeys.length) {
+    return null;
+  }
+
+  const prompt = buildPrompt(options);
+  for (const apiKey of normalizedKeys) {
+    try {
+      const resp = await axios.post(
+        'https://integrate.api.nvidia.com/v1/chat/completions',
+        {
+          model: 'google/gemma-3n-e4b-it',
+          messages: [{ role: 'user', content: prompt }],
+          max_tokens: 300,
+          temperature: 0.2,
+          top_p: 0.7,
+          frequency_penalty: 0,
+          presence_penalty: 0,
+          stream: false,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            Accept: 'application/json',
+          },
+          timeout: 15_000,
+        },
+      );
+
+      const summary: string = resp.data?.choices?.[0]?.message?.content?.trim() ?? '';
+      if (!summary) {
+        continue;
+      }
+      return {
+        summary,
+        provider: 'nvidia',
+        model: 'google/gemma-3n-e4b-it',
+        cached: false,
+        generatedAt: new Date().toISOString(),
+      };
+    } catch (error) {
+      console.error('[aiService] tryNvidia failed for a configured key:', error);
+    }
+  }
+
+  return null;
+}
+
 // ── Ollama provider ────────────────────────────────────────────────────────
 
 async function tryOllama(options: SummarizeOptions, baseUrl: string, model: string): Promise<AiSummary | null> {
@@ -173,7 +224,7 @@ function buildPrompt(options: SummarizeOptions): string {
 
 ${variantConfig.aiPromptFocus}
 
-Provide a concise 2-3 sentence intelligence brief summarizing the key themes from these headlines.${geo} Output language: ${lang}. Be factual and analytical.
+Provide a concise 2-3 sentence intelligence brief summarizing the key themes from these headlines.${geo} Output language: ${lang}. Use only the provided headlines as evidence. If evidence is insufficient, say so explicitly. Be factual and analytical.
 
 Headlines:
 ${top}
@@ -186,13 +237,15 @@ Brief:`;
 export interface SummarizationConfig {
   groqApiKey: string;
   openrouterApiKey: string;
+  nvidiaApiKeyPrimary: string;
+  nvidiaApiKeySecondary: string;
   ollamaApiUrl: string;
   ollamaModel: string;
 }
 
 /**
  * Attempts summarization through the provider chain:
- * Ollama → Groq → OpenRouter → extractive fallback
+ * Ollama → Groq → OpenRouter → NVIDIA(primary→secondary) → extractive fallback
  *
  * This replaces the web app's summarization.ts provider chain,
  * removing the browser T5/ONNX path in favor of the extractive fallback.
@@ -216,6 +269,12 @@ export async function generateSummary(
   // Try OpenRouter
   if (config.openrouterApiKey) {
     const result = await tryOpenRouter(options, config.openrouterApiKey);
+    if (result) {return result;}
+  }
+
+  // Try NVIDIA with sequential key failover
+  if (config.nvidiaApiKeyPrimary || config.nvidiaApiKeySecondary) {
+    const result = await tryNvidia(options, [config.nvidiaApiKeyPrimary, config.nvidiaApiKeySecondary]);
     if (result) {return result;}
   }
 

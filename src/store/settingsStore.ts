@@ -14,6 +14,8 @@ import type { AppVariant, MapLayers, VariantConfig } from '@/types';
 export interface ApiSecrets {
   groqApiKey: string;
   openrouterApiKey: string;
+  nvidiaApiKeyPrimary: string;
+  nvidiaApiKeySecondary: string;
   ollamaApiUrl: string;
   ollamaModel: string;
   finnhubApiKey: string;
@@ -65,6 +67,8 @@ function loadSecrets(): ApiSecrets {
   return {
     groqApiKey:          getSecret(STORAGE_KEYS.groqApiKey),
     openrouterApiKey:    getSecret(STORAGE_KEYS.openrouterApiKey),
+    nvidiaApiKeyPrimary: getSecret(STORAGE_KEYS.nvidiaApiKeyPrimary),
+    nvidiaApiKeySecondary: getSecret(STORAGE_KEYS.nvidiaApiKeySecondary),
     ollamaApiUrl:        getSecret(STORAGE_KEYS.ollamaApiUrl),
     ollamaModel:         getSecret(STORAGE_KEYS.ollamaModel),
     finnhubApiKey:       getSecret('wm-finnhub-api-key'),
@@ -140,6 +144,8 @@ export const useSettingsStore = create<AppSettingsState>()(
       const keyMap: Record<keyof ApiSecrets, string> = {
         groqApiKey:         STORAGE_KEYS.groqApiKey,
         openrouterApiKey:   STORAGE_KEYS.openrouterApiKey,
+        nvidiaApiKeyPrimary: STORAGE_KEYS.nvidiaApiKeyPrimary,
+        nvidiaApiKeySecondary: STORAGE_KEYS.nvidiaApiKeySecondary,
         ollamaApiUrl:       STORAGE_KEYS.ollamaApiUrl,
         ollamaModel:        STORAGE_KEYS.ollamaModel,
         finnhubApiKey:      'wm-finnhub-api-key',

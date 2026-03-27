@@ -103,6 +103,8 @@ function AiBriefSection({ countryName, headlines }: { countryName: string; headl
       {
         groqApiKey:         secrets.groqApiKey,
         openrouterApiKey:   secrets.openrouterApiKey,
+        nvidiaApiKeyPrimary: secrets.nvidiaApiKeyPrimary,
+        nvidiaApiKeySecondary: secrets.nvidiaApiKeySecondary,
         ollamaApiUrl:       secrets.ollamaApiUrl,
         ollamaModel:        secrets.ollamaModel,
       },
