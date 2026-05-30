@@ -1,195 +1,94 @@
-# Orbisynth — Mobile Android App
+# Orbisynth
 
-A production-grade React Native Android app built from the intelligence architecture of [Orbisynth / WorldMonitor](https://github.com/koala73/worldmonitor).
+Orbisynth is a React Native Android app for monitoring global risk, breaking news, country-level instability, and live intelligence summaries in one mobile interface.
 
-This README is aligned to the **current mobile codebase** (release `v1.0.4`) and reflects the completed P1-P3 migration sweep plus the map-render regression fixes.
+This repository contains the current mobile build, the UI screenshots in `img-app/`, and the release-ready runtime code for the app.
 
-## Release Highlights (`v1.0.4`)
+## What the app does
 
-- Restored map rendering parity with country instability choropleth + conflict-zone polygon overlays.
-- Improved conflict marker visibility using severity-based color/radius styling.
-- Added resilient sparse-data fallbacks for conflict rendering.
-- Hardened map source lifecycle (style readiness + safer source registration/visibility handling).
-- Completed deep-link wiring for `orbisynth://...` routes.
-- Added background refresh + breaking-news notification runtime wiring.
-- Upgraded MMKV secure storage bootstrap to Android Keystore-derived key flow.
-- Removed panel/config placeholders and wired key feature toggles into runtime behavior.
-- Expanded automated coverage (unit/integration/smoke tests) and bumped versioning to `1.0.4` (`versionCode 4`).
+Orbisynth brings together five core views:
 
-## Feature Status (Current Snapshot)
+- A home dashboard with breaking news, risk counters, and live summaries
+- A map view for regional risk visibility and layer-based intelligence overlays
+- A feed view for fast scanning of categorized news streams
+- A country view for ranked risk lists and country-by-country comparisons
+- An intelligence view for synthesized briefings and high-priority signals
 
-**Legend:** `✅ IMPLEMENTED` · `🟡 PARTIAL`
+The app is built to help users spot escalation patterns quickly, move from headline to geography, and compare risk across regions without switching tools.
 
-| Domain | Status | Current State |
-|---|---|---|
-| Core architecture & variants | ✅ IMPLEMENTED | 5 runtime variants (`full`, `tech`, `finance`, `commodity`, `happy`) with variant-aware defaults, persisted settings, and panel/layer behavior alignment. |
-| News/feed pipeline | ✅ IMPLEMENTED | Digest + RSS fallback pipeline with threat classification, geo enrichment, and expanded source metadata/tiering behavior. |
-| Article reader | ✅ IMPLEMENTED | In-app WebView reader with native header, tab-bar-hidden route, loading/error handling, share/open-external actions, and injected cleanup scripts. |
-| Map system | ✅ IMPLEMENTED | Registry-backed overlays, choropleth polygons, conflict zones, severity markers, regional presets, and improved source lifecycle stability. |
-| Country intelligence | ✅ IMPLEMENTED | Country list, strategic risk ranking, country detail, AI brief section, and signal/economic summary cards are implemented. |
-| AI synthesis | 🟡 PARTIAL | Provider chain works (`Ollama → Groq → OpenRouter → extractive`) with surfaced outputs; advanced provider-specific workflows may still vary by environment. |
-| Intelligence algorithms | ✅ IMPLEMENTED | CII weighting/conflict floors, anomaly + convergence/focal analyses, and surfaced intelligence outputs are integrated into runtime UI flows. |
-| Settings, i18n, persistence | ✅ IMPLEMENTED | 14 locales, comprehensive settings, MMKV persistence, and Android Keystore-backed secure key derivation are wired. |
-| Deep linking & background ops | ✅ IMPLEMENTED | React Navigation deep links, Notifee notification runtime, and background refresh wiring are in place. |
-| Release hardening | 🟡 PARTIAL | Release configuration hardening is added; final signed production artifact generation still depends on valid keystore env configuration. |
+## Screenshots
 
-## Completed Migration Items
+The images below are stored in `img-app/` and are embedded directly into the README so they render on GitHub.
 
-- [x] Map layer parity and rendering stability updates.
-- [x] Heavy-variant feed fallback and resilience improvements.
-- [x] React Navigation deep-link integration.
-- [x] Notification + background fetch runtime wiring.
-- [x] Android Keystore-backed MMKV key hardening.
-- [x] Region preset shortcuts in `MapScreen`.
-- [x] Intelligence panel placeholder removal and panel completeness updates.
-- [x] Runtime consumption of stored feature toggles.
-- [x] Anomaly state persistence and algorithm workflow wiring.
-- [x] Analysis output surfacing in user-visible panels/cards.
-- [x] `liveVideo` config cleanup.
-- [x] Feed source metadata/tiering expansion.
-- [x] Added automated unit/integration/smoke coverage.
-- [x] Android release hardening and `v1.0.4` version bump.
+### Map
 
-## Remaining Operational Follow-up
+![Map view](img-app/Screenshot_20260531-010855.png)
 
-- Build and verify a **signed** release APK using valid release keystore environment variables.
-- Run final on-device QA pass for map visibility, layer toggles, deep links, and notification flows before distribution.
+The map screen shows regional risk shading, time-window filters, and a layer switcher for switching between intelligence layers.
 
----
+### Home
 
-## Prerequisites
+![Home screen](img-app/Screenshot_20260531-010915.png)
 
-| Tool | Version |
-|---|---|
-| Node.js | 18+ |
-| JDK | 17 (OpenJDK recommended) |
-| Android Studio / SDK | API 34 (Android 14) |
-| Android NDK | 25.1.8937393 |
-| Gradle | Managed by wrapper |
+The home screen combines a breaking-news banner, summary counters, and a curated live news stream.
 
----
+### Feed
 
-## Quick Start
+![Feed screen](img-app/Screenshot_20260531-010919.png)
 
-### 1. Install dependencies
+The feed screen is designed for rapid scanning, with topic filters, time filters, and a single scrollable news stream.
 
-```bash
-npm install
-```
+### Countries
 
-### 2. (Optional) Configure AI providers
+![Countries screen](img-app/Screenshot_20260531-010922.png)
 
-Obtain one or more provider keys for richer AI briefs:
+The countries screen ranks countries by risk and shows trend direction for quick comparison.
 
-| Provider | Where to get it |
-|---|---|
-| Groq | https://console.groq.com |
-| OpenRouter | https://openrouter.ai/keys |
-| Ollama (local) | Run `ollama serve` on your local network |
+### Intelligence
 
-Set keys in **Settings → AI Provider Keys**.  
-Without keys, the app uses extractive summarization fallback.
+![Intelligence screen](img-app/Screenshot_20260531-010926.png)
 
-### 3. Start Metro
+The intelligence screen presents a synthesized world brief, top developments, and priority risk signals.
 
-```bash
-npx react-native start
-```
+## Key features
 
-### 4. Run on Android
+- Dark tactical UI with neon accent colors and mobile-first layouts
+- Live news and intelligence brief generation
+- Country risk ranking and regional risk filtering
+- Map overlays for geographic context and escalation awareness
+- Bottom-tab navigation for fast movement between major app sections
+- Local persistence for settings, language, and feature choices
+- Android-focused release flow with signed build support
 
-```bash
-# Debug build
-npx react-native run-android
+## Tech stack
 
-# Specific device
-npx react-native run-android --deviceId <id>
-```
+- React Native 0.76
+- TypeScript
+- React Navigation
+- MapLibre for map rendering
+- MMKV for persistence
+- Zustand for application state
+- Notifee and background fetch for runtime updates
 
-### 5. Notes on map keys
+## Project structure
 
-Current map rendering uses `@maplibre/maplibre-react-native` with OSM raster tiles.  
-`googleMapsApiKey` manifest placeholder still exists in Android config and can be set later for compatibility needs.
-
----
-
-## Release Build
-
-```bash
-npm run build:android
-# Outputs under: android/app/build/outputs/apk/release/
-```
-
-### Production-signed release (recommended)
-
-1. Create `android/release-signing.properties` from template:
-
-```bash
-cp android/release-signing.template.properties android/release-signing.properties
-```
-
-2. Fill the four values in `android/release-signing.properties`:
-
-- `ORBISYNTH_RELEASE_STORE_FILE`
-- `ORBISYNTH_RELEASE_STORE_PASSWORD`
-- `ORBISYNTH_RELEASE_KEY_ALIAS`
-- `ORBISYNTH_RELEASE_KEY_PASSWORD`
-
-3. Build signed release:
-
-```bash
-npm run build:android:signed
-```
-
-4. Verify artifact:
-
-```bash
-cd android
-ls -lh app/build/outputs/apk/release/app-release.apk
-sha256sum app/build/outputs/apk/release/app-release.apk
-```
-
-`android/app/build.gradle` now reads release signing values from environment variables first, then from `android/release-signing.properties`.
-
----
-
-## API Backend
-
-Default API base URL:
-
-`https://www.worldmonitor.app`
-
-You can override this in **Settings → API Base URL** for self-hosted deployments.
-
----
-
-## Project Structure
-
-```
+```text
 .
 ├── App.tsx
 ├── index.js
 ├── android/
+├── img-app/
 └── src/
     ├── api/
     ├── app/
     ├── components/
-    │   ├── cards/
-    │   └── ui/
     ├── config/
     ├── data/
     ├── hooks/
-    ├── i18n/                  # 14 locales
+    ├── i18n/
     ├── navigation/
     ├── persistence/
     ├── screens/
-    │   ├── Countries/
-    │   ├── CountryDetail/
-    │   ├── Feed/
-    │   ├── Home/
-    │   ├── Intelligence/
-    │   ├── Map/
-    │   └── Settings/
     ├── services/
     ├── store/
     ├── theme/
@@ -197,48 +96,84 @@ You can override this in **Settings → API Base URL** for self-hosted deploymen
     └── utils/
 ```
 
----
+## Getting started
 
-## Navigation Structure
+### Prerequisites
 
+| Tool | Version |
+|---|---|
+| Node.js | 18+ |
+| JDK | 17 |
+| Android Studio / SDK | API 34 |
+| Android NDK | 25.1.8937393 |
+
+### Install dependencies
+
+```bash
+npm install
 ```
-Bottom Tabs
-├── Home         → HomeStack
-├── Map          → MapStack
-├── Feed         → FeedStack
-├── Countries    → CountriesStack
-├── Intelligence → IntelligenceStack
-└── Settings     → SettingsStack
 
-Root Stack
-└── NewsDetail   → Full-screen article reader (tab bar hidden)
+### Start Metro
+
+```bash
+npx react-native start
 ```
 
----
+### Run on Android
+
+```bash
+npx react-native run-android
+```
+
+## Build
+
+### Debug or release build
+
+```bash
+npm run build:android
+```
+
+### Signed release build
+
+1. Copy the signing template:
+
+```bash
+cp android/release-signing.template.properties android/release-signing.properties
+```
+
+2. Fill in the signing values in `android/release-signing.properties`.
+
+3. Build the signed APK:
+
+```bash
+npm run build:android:signed
+```
+
+4. Find the APK under `android/app/build/outputs/apk/release/`.
+
+## Configuration
+
+No `.env` file is required.
+
+Settings are managed inside the app for:
+
+- API base URL
+- AI provider keys
+- Language selection
+- Runtime variant selection
+- Feature toggles
+
+The default backend API is `https://www.worldmonitor.app`.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `MMKV: JSI not available` | Ensure Hermes is enabled (`android/gradle.properties`: `hermesEnabled=true`). |
-| Map tiles fail to load | Check internet access; map uses online OSM raster tiles. |
-| `Could not find com.facebook.react:react-android` | Run `npm install` and rebuild. |
-| Metro cannot resolve `@/` imports | Check `babel.config.js` has module-resolver alias config. |
-| NDK mismatch/build error | Use `ndkVersion=25.1.8937393` in Android build config. |
+| MMKV JSI errors | Make sure Hermes is enabled in Android config. |
+| Map tiles do not load | Check internet access and confirm the map layer is enabled. |
+| React Native module resolution fails | Verify the Babel module resolver alias configuration. |
+| Android build fails with NDK mismatch | Use NDK `25.1.8937393`. |
 
----
-
-## Runtime Configuration
-
-No `.env` file is required.
-
-Configuration is managed via:
-
-- **Settings screen** (API base URL, provider keys, feature toggles, language, variant)
-- **MMKV persistence** (standard/cache/encrypted stores)
-
----
-
-## Licence
+## License
 
 MIT.
